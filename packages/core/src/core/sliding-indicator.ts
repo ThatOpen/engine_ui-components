@@ -35,13 +35,17 @@ export class SlidingIndicator {
   update(): void {
     const indicator = this.options.indicator();
     if (!indicator) return;
-    const active = this.options.active();
+    // (One not drawn now, of no size — the floor's button while its sketch is open, its toolbar's buttons put away — is as none: the
+    // indicator went to the row's corner and shrank there, Antonio 30-11.)
+    const found = this.options.active();
+    const active = found && (found.offsetWidth > 0 || found.offsetHeight > 0) ? found : null;
     // Observed again only when the active one is another: observing an element always notifies once, so re-observing the same one
     // from its own observer's callback notified again on every frame, a resize loop that never ended (25-11).
-    if (active !== this.observed) {
+    // (The one found is observed, drawn or not: drawn again, its size says so, and it is covered then.)
+    if (found !== this.observed) {
       this.resized.disconnect();
-      if (active) this.resized.observe(active);
-      this.observed = active;
+      if (found) this.resized.observe(found);
+      this.observed = found;
     }
     if (!active) {
       if (this.options.whenNone === "hide") indicator.hidden = true;
