@@ -3,6 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { ref, createRef } from "lit/directives/ref.js";
 import { Tab } from "./Tab";
 import { styles } from "../../../core/Manager/src/styles";
+import { SlidingIndicator } from "../../../core/sliding-indicator";
 
 type SwitcherData = {
   name: string;
@@ -330,16 +331,12 @@ export class Tabs extends LitElement {
   private _dialogRef = createRef<HTMLDialogElement>();
   private _triggerRef = createRef<HTMLButtonElement>();
   private _indicatorRef = createRef<HTMLDivElement>();
-  private _indicatorPositioned = false;
-  // The active switcher's own width can change after the indicator is first
-  // positioned — most commonly because its text was measured in a fallback
-  // font before @font-face finished loading. Observing that one element
-  // directly (not `this`, whose own box rarely changes in these cases) is
-  // what catches that and re-measures, instead of the indicator being stuck
-  // narrower than the tab it is meant to cover until the next click.
-  private _switcherRo = new ResizeObserver(() => this._updateIndicator());
-  /** The switcher `_switcherRo` observes now, or null. */
-  private _observedSwitcher: HTMLElement | null = null;
+  // (Slid by the one indicator every row shares: `SlidingIndicator`, which also follows the active switcher's own width, measured
+  // in a fallback font before @font-face loads.)
+  private _indicator = new SlidingIndicator({
+    indicator: () => this._indicatorRef.value,
+    active: () => (this._useDropdown ? null : this.renderRoot.querySelector<HTMLElement>(".switcher[data-active]")),
+  });
 
   /** Indicates whether the tabs are positioned at the bottom of the container. */
   @property({ type: Boolean, reflect: true })
@@ -403,8 +400,7 @@ export class Tabs extends LitElement {
         child.removeEventListener("hiddenchange", this._onTabHiddenChange);
     }
     this._ro?.disconnect();
-    this._switcherRo.disconnect();
-    this._observedSwitcher = null;
+    this._indicator.dispose();
     this._dialogRef.value?.close();
   }
 
@@ -438,32 +434,7 @@ export class Tabs extends LitElement {
    * rect — called after every render and on every resize, since both the
    * active tab and the switchers' widths can change independently. */
   private _updateIndicator() {
-    const indicator = this._indicatorRef.value;
-    if (!indicator) return;
-    const active = this._useDropdown
-      ? null
-      : this.renderRoot.querySelector<HTMLElement>(".switcher[data-active]");
-    // Observed again only when the active switcher is another one: observing
-    // an element always notifies once, so re-observing the same switcher from
-    // its own observer's callback notified again on every frame — a resize
-    // loop that never ended (the browser's «ResizeObserver loop completed with
-    // undelivered notifications», ~130 a second in the Coordinator, 25-11).
-    if (active !== this._observedSwitcher) {
-      this._switcherRo.disconnect();
-      if (active) this._switcherRo.observe(active);
-      this._observedSwitcher = active;
-    }
-    if (!active) {
-      indicator.style.width = "0px";
-      return;
-    }
-    // The first positioning snaps — there is nothing to slide from yet, and
-    // animating in from the indicator's initial 0-width would read as its
-    // own, unrelated motion rather than the lack of one.
-    indicator.style.transition = this._indicatorPositioned ? "" : "none";
-    this._indicatorPositioned = true;
-    indicator.style.width = `${active.offsetWidth}px`;
-    indicator.style.transform = `translateX(${active.offsetLeft}px)`;
+    this._indicator.update();
   }
 
   private _onTriggerClick() {

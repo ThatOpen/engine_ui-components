@@ -1,6 +1,7 @@
 import { LitElement, PropertyValues, css, html } from "lit";
 import { property } from "lit/decorators.js";
 import { ref, createRef } from "lit/directives/ref.js";
+import { SlidingIndicator } from "../../core/sliding-indicator";
 
 /**
  * A segmented control: a row of `<bim-button>` children where exactly one is
@@ -110,10 +111,13 @@ export class ButtonGroup extends LitElement {
   value?: string;
 
   private _indicatorRef = createRef<HTMLDivElement>();
-  private _indicatorPositioned = false;
-  private _ro = new ResizeObserver(() => this._updateIndicator());
-  /** The button `_ro` observes now, or null. */
-  private _observed: HTMLElement | null = null;
+  // (Slid by the one indicator every row shares, `SlidingIndicator`: hidden with none active, and with the active button's corners.)
+  private _indicator = new SlidingIndicator({
+    indicator: () => this._indicatorRef.value,
+    active: () => this.querySelector<HTMLElement>("bim-button[active]"),
+    whenNone: "hide",
+    ownCorners: true,
+  });
   private _bound = new WeakSet<Element>();
 
   constructor() {
@@ -123,8 +127,7 @@ export class ButtonGroup extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._ro.disconnect();
-    this._observed = null;
+    this._indicator.dispose();
     for (const el of this.children) {
       if (el.tagName === "BIM-BUTTON") el.removeEventListener("click", this._onClick);
     }
@@ -167,36 +170,7 @@ export class ButtonGroup extends LitElement {
 
   /** Slides and resizes `.indicator` to match the active child's own rect. */
   private _updateIndicator() {
-    const indicator = this._indicatorRef.value;
-    if (!indicator) return;
-    const active = this.querySelector<HTMLElement>("bim-button[active]");
-    // Observed again only when the active button is another one: observing an
-    // element always notifies once, so re-observing it from its own observer's
-    // callback notified again every frame — a resize loop that never ended
-    // (as bim-tabs' indicator, 25-11).
-    if (active !== this._observed) {
-      this._ro.disconnect();
-      if (active) this._ro.observe(active);
-      this._observed = active;
-    }
-    if (!active) {
-      indicator.hidden = true;
-      return;
-    }
-    indicator.hidden = false;
-    // Rects, not offsetLeft/offsetWidth: `active` is slotted (projected from
-    // the CONSUMER's light DOM, unlike bim-tabs' own `.switcher`s, which it
-    // renders itself inside its own shadow root) — its offsetParent resolves
-    // through the light DOM, not the flattened tree, and can land on some
-    // unrelated positioned ancestor out there instead of `.group` here. Rects
-    // always reflect the real rendered (flattened) position, slotted or not.
-    const groupRect = indicator.parentElement!.getBoundingClientRect();
-    const activeRect = active.getBoundingClientRect();
-    indicator.style.transition = this._indicatorPositioned ? "" : "none";
-    this._indicatorPositioned = true;
-    indicator.style.width = `${activeRect.width}px`;
-    indicator.style.transform = `translateX(${activeRect.left - groupRect.left}px)`;
-    indicator.style.borderRadius = getComputedStyle(active).borderRadius;
+    this._indicator.update();
   }
 
   protected render() {
