@@ -7,9 +7,15 @@ import * as path from "path";
 export default defineConfig({
   build: {
     lib: {
-      entry: path.resolve(__dirname, "./src/index.ts"),
+      // `file-icon`: the file-format icon's table and template alone (no Lit, no DOM, no side effects), for apps
+      // not built on this library that must draw the same icon without loading all of it
+      // (`import { fileIconSvg } from "@thatopen/ui/dist/file-icon.js"`).
+      entry: {
+        index: path.resolve(__dirname, "./src/index.ts"),
+        "file-icon": path.resolve(__dirname, "./src/components/FileIcon/src/table.ts"),
+      },
       formats: ["es"],
-      fileName: "index",
+      fileName: (_format, name) => `${name}.js`,
     },
     rollupOptions: {
       external: (id) => id === "lit" || id.startsWith("lit/"),
