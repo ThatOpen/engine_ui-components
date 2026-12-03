@@ -539,6 +539,7 @@ export const ICONS = {
   "sketch.addPoint": "tabler:circle-plus",
   "sketch.removePoint": "tabler:circle-minus",
   "sketch.pick": "tabler:click",
+  "sketch.pickEdge": "tabler:vector-triangle",
   "sketch.halfEllipse": "tabler:oval-vertical",
   commands: "tabler:terminal-2",
   keyboard: "mdi:keyboard",
