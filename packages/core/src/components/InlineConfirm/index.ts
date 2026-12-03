@@ -56,8 +56,9 @@ export class InlineConfirm extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
-      min-width: 16rem;
-      max-width: 24rem;
+      /* (One column, as narrow as its words: the question, then each answer under it as wide as it, Antonio 03-12.) */
+      width: max-content;
+      max-width: 16rem;
       padding: 0.75rem;
       border-radius: var(--bim-ui_size-4xs, 0.5rem);
       background-color: var(--bim-ui_bg-base);
@@ -71,7 +72,8 @@ export class InlineConfirm extends LitElement {
 
     .card .answers {
       display: flex;
-      justify-content: flex-end;
+      flex-direction: column;
+      align-items: stretch;
       gap: 0.375rem;
     }
 
