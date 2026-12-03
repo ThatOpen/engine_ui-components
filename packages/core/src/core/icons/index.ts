@@ -10,15 +10,16 @@ export type { FormatDrawn } from "./format-icons";
 export { DRAWN } from "./drawn-icons";
 
 export const ICONS = {
-  // Native applications: their initial in an outline.
-  "app.revit": "tabler:square-letter-r",
-  "app.autocad": "tabler:square-letter-a",
+  // Applications, by the file they make: the one file icon with its extension, never their mark or initial
+  // (legal review before launch, 03-12).
+  "app.revit": "format:rvt",
+  "app.autocad": "format:dwg",
   "app.rhino": "format:3dm",
   "app.ifc": "format:ifc",
 
-  // Formats. Ours (format-icons.ts): the file with its letters, or the format's own mark.
+  // Formats: the one file icon (format-icons.ts); FRAG, That Open's isotype.
   "format.ifc": "format:ifc",
-  "format.rvt": "tabler:square-letter-r",
+  "format.rvt": "format:rvt",
   "format.3dm": "format:3dm",
   "format.frag": "format:frag",
   "format.pdf": "tabler:file-type-pdf",

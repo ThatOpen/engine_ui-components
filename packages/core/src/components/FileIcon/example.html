@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" class="bim-ui-dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FileIcon</title>
+  <style>
+    html {
+      font-family: sans-serif;
+    }
+
+    body {
+      background-color: var(--bim-ui_bg-base);
+      color: var(--bim-ui_bg-contrast-80);
+      padding: 2rem;
+      max-width: 64rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin: 0 0 0.25rem;
+    }
+
+    .subtitle {
+      font-size: 0.8rem;
+      margin: 0 0 2rem;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--bim-ui_bg-contrast-20);
+      padding-bottom: 0.5rem;
+      margin: 2rem 0 0.75rem;
+    }
+
+    .head,
+    .row {
+      display: grid;
+      grid-template-columns: 7rem 1fr 1fr;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .head {
+      font-size: 0.7rem;
+      color: var(--bim-ui_bg-contrast-60);
+    }
+
+    .row {
+      margin: 0.25rem 0;
+    }
+
+    .row code {
+      font-size: 0.75rem;
+    }
+
+    .cell {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.875rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.375rem;
+    }
+
+    .light {
+      background: #ffffff;
+      color: #19191e;
+    }
+
+    .dark {
+      background: #19191e;
+      color: #f0f0f0;
+      border: 1px solid #323237;
+    }
+
+    .context {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .context .cell {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.375rem;
+      font-size: 0.8rem;
+    }
+
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>bim-file-icon</h1>
+  <p class="subtitle">One template for every file format: a page with a folded corner and the extension on a band.
+    The colour says only the category (open, proprietary, native, unknown). Each colour is a CSS custom property
+    (<code>--bim-file-icon--open</code>, <code>--bim-file-icon--proprietary</code>,
+    <code>--bim-file-icon--native</code>, <code>--bim-file-icon--unknown</code>).</p>
+
+  <div class="section-title">In context (16 px, as in a file list)</div>
+  <div class="context" id="context"></div>
+
+  <div id="sections"></div>
+
+  <script type="module" src="./example.ts"></script>
+</body>
+
+</html>
