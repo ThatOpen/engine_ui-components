@@ -49,10 +49,11 @@ export class InlineConfirm extends LitElement {
     }
 
     .card {
-      position: absolute;
-      top: calc(100% + 0.5rem);
-      right: 0;
-      z-index: 1000;
+      /* (In the page's top layer, over every menu, Antonio 03-12: an edit's menu was over it. Placed under its icon, in updated().) */
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      color: inherit;
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
@@ -115,6 +116,21 @@ export class InlineConfirm extends LitElement {
     this.dispatchEvent(new Event(what));
   }
 
+  /** Floating, its card in the top layer under its icon, its right edge with the icon's. */
+  protected updated() {
+    if (!this.floating) return;
+    const card = this.shadowRoot?.querySelector<HTMLElement>(".card");
+    if (!card) return;
+    const at = this.getBoundingClientRect();
+    card.style.top = `${at.bottom + 8}px`;
+    card.style.right = `${Math.max(0, window.innerWidth - at.right)}px`;
+    try {
+      if (!card.matches(":popover-open")) card.showPopover();
+    } catch {
+      // (A page without the top layer: the card where it is.)
+    }
+  }
+
   protected render() {
     const yes = html`<bim-button
         class="yes"
@@ -136,7 +152,7 @@ export class InlineConfirm extends LitElement {
     if (this.floating) {
       return html`
         <bim-label .icon=${this.icon ?? nothing}></bim-label>
-        <div class="card" role="alertdialog">
+        <div class="card" role="alertdialog" popover="manual">
           <bim-label class="says">${this.says}</bim-label>
           <div class="answers">${yes}${no}</div>
         </div>
