@@ -14,19 +14,19 @@ export type FileIconCategory = "open" | "proprietary" | "native" | "unknown";
 
 export interface FileIconFormat {
   category: FileIconCategory;
-  /** Text on the band when the extension is longer than 4 characters. */
+  /** Text drawn when the extension is longer than 3 characters. */
   label?: string;
 }
 
 /**
- * THE TABLE. Adding a format is adding one line. Labels are at most 4
- * characters: longer extensions must give a short `label` here (never two
- * lines, which cannot be read at 16 px).
+ * THE TABLE. Adding a format is adding one line. Labels are at most 3
+ * characters (more cannot be read at the size file icons are drawn): longer
+ * extensions give a short `label` here.
  */
 export const FILE_ICON_FORMATS: Readonly<Record<string, FileIconFormat>> = {
   // That Open native
-  frag: { category: "native" },
-  tostrm: { category: "native", label: "STRM" },
+  frag: { category: "native", label: "FRG" },
+  tostrm: { category: "native", label: "STR" },
   federation: { category: "native", label: "FED" },
 
   // openBIM (ISO and open specifications)
@@ -36,7 +36,7 @@ export const FILE_ICON_FORMATS: Readonly<Record<string, FileIconFormat>> = {
   bcfzip: { category: "open", label: "BCF" },
 
   // 3D / meshes
-  gltf: { category: "open" },
+  gltf: { category: "open", label: "GLT" },
   glb: { category: "open" },
   obj: { category: "open" },
   fbx: { category: "proprietary" },
@@ -48,19 +48,19 @@ export const FILE_ICON_FORMATS: Readonly<Record<string, FileIconFormat>> = {
   e57: { category: "open" },
   ply: { category: "open" },
   xyz: { category: "open" },
-  potree: { category: "open", label: "PTRE" },
-  splat: { category: "open", label: "SPLT" },
+  potree: { category: "open", label: "PTR" },
+  splat: { category: "open", label: "SPL" },
   spz: { category: "open" },
 
   // Documents and data
   pdf: { category: "open" }, // ISO 32000
-  docx: { category: "open" }, // ISO/IEC 29500
-  xlsx: { category: "open" }, // ISO/IEC 29500
+  docx: { category: "open", label: "DOC" }, // ISO/IEC 29500
+  xlsx: { category: "open", label: "XLS" }, // ISO/IEC 29500
   csv: { category: "open" },
   tsv: { category: "open" },
-  json: { category: "open" },
+  json: { category: "open", label: "JSN" },
   xml: { category: "open" },
-  yaml: { category: "open" },
+  yaml: { category: "open", label: "YML" },
   txt: { category: "open" },
   md: { category: "open" },
   zip: { category: "open" }, // ISO/IEC 21320-1
@@ -70,9 +70,9 @@ export const FILE_ICON_FORMATS: Readonly<Record<string, FileIconFormat>> = {
   png: { category: "open" },
   jpg: { category: "open" },
   svg: { category: "open" },
-  webp: { category: "open" },
+  webp: { category: "open", label: "WBP" },
   gif: { category: "open" },
-  tiff: { category: "open" },
+  tiff: { category: "open", label: "TIF" },
 
   // Proprietary (specification controlled by one owner)
   rvt: { category: "proprietary" },
@@ -97,22 +97,23 @@ export const FILE_ICON_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The colours: the band's per category, and the page's. None is the selection
- * purple, so an icon never reads as "selected".
+ * The tiles' colours, one per category; the letters are white on all of them.
+ * None is the selection purple, so an icon never reads as "selected".
  */
 export const FILE_ICON_COLORS = {
-  open: "#75C3FF",
-  proprietary: "#FCCC5B",
-  native: "#BCF124",
-  unknown: "#ADADAD",
-  ink: "#19191E",
-  page: "#FFFFFF",
-  fold: "#D9D9D9",
+  open: "#176BFF",
+  proprietary: "#FF7043",
+  native: "#5E9E00",
+  unknown: "#80808A",
 } as const;
 
-export const FILE_ICON_FONT = "Sora, 'Plus Jakarta Sans', system-ui, Arial, sans-serif";
+/** The smallest size the icon is drawn at, in px. */
+export const FILE_ICON_MIN_SIZE = 24;
 
-const MAX_LABEL = 4;
+const MAX_LABEL = 3;
+
+/** The platform's font, for the letters. */
+export const FILE_ICON_FONT = "Sora, 'Plus Jakarta Sans', system-ui, Arial, sans-serif";
 
 /**
  * Normalises what `ext` may hold: `"ifc"`, `".IFC"` or a whole file name
@@ -138,9 +139,9 @@ export const fileIconCategory = (ext: string | null | undefined): FileIconCatego
   FILE_ICON_FORMATS[fileIconKey(ext)]?.category ?? "unknown";
 
 /**
- * The text drawn on the icon's band (at most 4 characters, upper case).
+ * The letters drawn on the icon (at most 3, upper case).
  * Known formats use their table label; unknown ones show their own extension
- * cut to 4 characters; `"?"` only when there is no extension at all.
+ * cut to 3 characters; `"?"` only when there is no extension at all.
  */
 export const fileIconLabel = (ext: string | null | undefined) => {
   const key = fileIconKey(ext);
@@ -159,43 +160,36 @@ const escape = (text: string) =>
 
 /**
  * THE TEMPLATE: the icon's markup on a 24 × 24 grid, without the `<svg>`
- * around it (an iconify body). With `themable`, each colour is read from the
- * `--bim-file-icon--*` custom properties (falling back to the same values),
- * which is how `<bim-file-icon>` draws it.
+ * around it (an iconify body): a filled rounded square in the category's colour,
+ * as big as the platform's other icons, with the extension (3 letters at most)
+ * in white, bold, filling its width. With `themable`, the colour is read from
+ * the `--bim-file-icon--<category>` custom property (falling back to the same
+ * value), which is how `<bim-file-icon>` draws it.
  */
 export const fileIconBody = (ext: string | null | undefined, options: { themable?: boolean } = {}) => {
   const category = fileIconCategory(ext);
   const label = fileIconLabel(ext);
   const n = label.length;
-  const fontSize = n <= 2 ? 8 : n === 3 ? 7.5 : 6.5;
-  // Band centre (15) plus half the cap height.
-  const y = (15 + fontSize * 0.36).toFixed(2);
-  const c = FILE_ICON_COLORS;
-  const paint = (name: keyof typeof FILE_ICON_COLORS, kind: "fill" | "stroke") =>
-    options.themable ? ` style="${kind}: var(--bim-file-icon--${name}, ${c[name]})"` : ` ${kind}="${c[name]}"`;
-  const ink = paint("ink", "stroke");
-  const font = options.themable ? `var(--bim-file-icon--ff, ${FILE_ICON_FONT})` : FILE_ICON_FONT;
-  const text = options.themable
-    ? ` style="fill: var(--bim-file-icon--ink, ${c.ink}); font-family: ${font.replace(/"/g, "'")}"`
-    : ` fill="${c.ink}" font-family="${font}"`;
-  // (Both a fill and a stroke on one element: two style attributes would be one too many, so they are joined.)
-  const both = (fill: keyof typeof FILE_ICON_COLORS) =>
-    options.themable
-      ? ` style="fill: var(--bim-file-icon--${fill}, ${c[fill]}); stroke: var(--bim-file-icon--ink, ${c.ink})"`
-      : ` fill="${c[fill]}"${ink}`;
+  const colour = options.themable
+    ? `var(--bim-file-icon--${category}, ${FILE_ICON_COLORS[category]})`
+    : FILE_ICON_COLORS[category];
+  const tile = options.themable ? ` style="fill: ${colour}"` : ` fill="${colour}"`;
+  const font = FILE_ICON_FONT.replace(/"/g, "'");
+  // (The letters fill the tile's width, as the platform's PDF tile does: 3 at 18 of 24.)
+  const fontSize = n <= 1 ? 13 : n === 2 ? 11 : 9.5;
+  const fit = n >= 2 ? ` textLength="${n === 2 ? 14 : 18}" lengthAdjust="spacingAndGlyphs"` : "";
   return (
-    `<path d="M4.5 1.5H14.5L19.5 6.5V22.5H4.5Z"${both("page")} stroke-width="1" stroke-linejoin="round"/>` +
-    `<path d="M14.5 1.5V6.5H19.5"${both("fold")} stroke-width="1" stroke-linejoin="round"/>` +
-    `<rect x="1.5" y="11" width="21" height="8" rx="1.5"${both(category)} stroke-width="0.75"/>` +
-    `<text x="12" y="${y}" text-anchor="middle" font-size="${fontSize}" font-weight="700"${text}${
-      n === MAX_LABEL ? ` textLength="18.5" lengthAdjust="spacingAndGlyphs"` : ""
-    }>${escape(label)}</text>`
+    `<rect x="1" y="1" width="22" height="22" rx="4"${tile}/>` +
+    `<text x="12" y="${(12 + fontSize * 0.36).toFixed(2)}" text-anchor="middle" font-size="${fontSize}" font-weight="800"` +
+    ` fill="#FFFFFF" font-family="${font}"${fit}>${escape(label)}</text>`
   );
 };
 
 /** The whole icon as an SVG string, for markup that is not Lit (React, plain DOM, a file). */
-export const fileIconSvg = (ext: string | null | undefined, size: number | string = 24) => {
+export const fileIconSvg = (ext: string | null | undefined, size: number | string = FILE_ICON_MIN_SIZE) => {
   const title = escape(fileIconTitle(ext));
+  const asked = Number.parseFloat(String(size));
+  if (!Number.isFinite(asked) || asked < FILE_ICON_MIN_SIZE) size = FILE_ICON_MIN_SIZE;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${title}" data-category="${fileIconCategory(
     ext,
   )}"><title>${title}</title>${fileIconBody(ext)}</svg>`;

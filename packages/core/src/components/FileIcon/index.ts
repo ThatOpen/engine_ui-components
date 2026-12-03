@@ -3,6 +3,7 @@ import { property } from "lit/decorators.js";
 import { unsafeSVG } from "lit/directives/unsafe-svg.js";
 import {
   FileIconCategory,
+  FILE_ICON_MIN_SIZE,
   fileIconBody,
   fileIconCategory,
   fileIconTitle,
@@ -11,9 +12,9 @@ import {
 export * from "./src/table";
 
 /**
- * One icon for every file format: a page with a folded corner and a band with
- * the extension written on it. Only the text and the band's colour change from
- * one format to another, and the colour says only the format's category
+ * One icon for every file format: a filled rounded square with the extension
+ * (3 letters at most) in white. Only the letters and the colour change from one
+ * format to another, and the colour says only the format's category
  * (open, proprietary, native, unknown), never who made it. HTML tag: bim-file-icon
  *
  * Drawn from the one template (`fileIconBody`, ./src/table.ts) that also gives
@@ -24,8 +25,6 @@ export * from "./src/table";
  * - `--bim-file-icon--proprietary`
  * - `--bim-file-icon--native`
  * - `--bim-file-icon--unknown`
- * - `--bim-file-icon--ink` (outline and text), `--bim-file-icon--page`,
- *   `--bim-file-icon--fold`, `--bim-file-icon--ff` (font family).
  */
 export class FileIcon extends LitElement {
   static styles = css`
@@ -35,6 +34,9 @@ export class FileIcon extends LitElement {
       flex: none;
       width: var(--bim-file-icon--size);
       height: var(--bim-file-icon--size);
+      /* Never under 24 px (FILE_ICON_MIN_SIZE). */
+      min-width: 24px;
+      min-height: 24px;
       line-height: 0;
       vertical-align: middle;
     }
@@ -61,10 +63,11 @@ export class FileIcon extends LitElement {
   ext = "";
 
   /**
-   * Side of the icon in pixels. Drawn on a 24 px grid; reads at 16, 24, 32, 48.
+   * Side of the icon in pixels, 24 at least (`FILE_ICON_MIN_SIZE`).
+   * Drawn on a 24 px grid, as the other icons.
    * @type {Number}
    * @default 24
-   * @example <bim-file-icon ext="rvt" size="16"></bim-file-icon>
+   * @example <bim-file-icon ext="rvt" size="32"></bim-file-icon>
    */
   @property({ type: Number, reflect: true })
   size = 24;
@@ -78,7 +81,7 @@ export class FileIcon extends LitElement {
 
   protected willUpdate() {
     this.category = fileIconCategory(this.ext);
-    this.style.setProperty("--bim-file-icon--size", `${this.size}px`);
+    this.style.setProperty("--bim-file-icon--size", `${Math.max(this.size || 0, FILE_ICON_MIN_SIZE)}px`);
   }
 
   protected render() {

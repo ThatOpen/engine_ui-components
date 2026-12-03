@@ -53,3 +53,10 @@ export const formatIcon = (format?: string | null): string | undefined => {
   register([key]);
   return `format:${key}`;
 };
+
+/**
+ * @deprecated Kept so that code importing it still builds: it is no longer a
+ * maker's mark (file icons are ours, by category, 03-12), only a rounded square.
+ * Use `fileIconSvg()` / `<bim-file-icon>` instead.
+ */
+export const RHINO_MARK_PATH = "M5 1h14a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4Z";

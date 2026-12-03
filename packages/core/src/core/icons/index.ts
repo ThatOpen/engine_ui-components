@@ -4,7 +4,7 @@
 // (tabler: outlined, one stroke) so that nothing filled stands among them. An app asks `ICONS["visibility.hide"]`, never
 // an icon name of its own; a meaning that is missing is added HERE, and a change here reaches every app at once.
 // Our own format icons (`format:*`) are registered as this module loads (`format-icons.ts`).
-export { FORMATS_DRAWN, formatIcon } from "./format-icons";
+export { FORMATS_DRAWN, formatIcon, RHINO_MARK_PATH } from "./format-icons";
 export type { FormatDrawn } from "./format-icons";
 // And the shapes no family has (`drawn:*`, `drawn-icons.ts`): the slab.
 export { DRAWN } from "./drawn-icons";
