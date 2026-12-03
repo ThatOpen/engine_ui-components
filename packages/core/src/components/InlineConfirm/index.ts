@@ -10,6 +10,10 @@ import { property } from "lit/decorators.js";
  * yes or no there, and nothing opens over what they were doing (a modal asked from inside another took its place and
  * closed it). Esc is no.
  *
+ * 🔴 OR OVER WHAT IS UNDER IT, `floating` (Antonio 03-12: «al darle a discard en el toolbar superior, el menú crece demasiado… mejor como dropdown por
+ * encima para que no se quede sin espacio horizontal el toolbar»): only its icon stays in its place, and the question and its answers open in a
+ * card under it, over the view. Unsaid, it is on its line, as it was.
+ *
  * @fires accept - When the answer is yes.
  * @fires decline - When the answer is no (its button, or Esc).
  *
@@ -38,6 +42,39 @@ export class InlineConfirm extends LitElement {
       flex: 0 0 auto;
     }
 
+    :host([floating]) {
+      position: relative;
+      display: inline-flex;
+      flex: 0 0 auto;
+    }
+
+    .card {
+      position: absolute;
+      top: calc(100% + 0.5rem);
+      right: 0;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: 16rem;
+      max-width: 24rem;
+      padding: 0.75rem;
+      border-radius: var(--bim-ui_size-4xs, 0.5rem);
+      background-color: var(--bim-ui_bg-base);
+      border: 1px solid var(--bim-ui_bg-contrast-20);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .card bim-label.says {
+      white-space: normal;
+    }
+
+    .card .answers {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.375rem;
+    }
+
     :host([danger]) bim-button.yes {
       --bim-button--bgc: var(--bim-ui_error-base, #d84343);
       --bim-button--c: #fff;
@@ -53,6 +90,8 @@ export class InlineConfirm extends LitElement {
   @property({ type: String }) icon?: string;
   /** Yes takes something away: its button is the library's error colour. */
   @property({ type: Boolean, reflect: true }) danger = false;
+  /** Its question and answers in a card under its icon, over what is there, not on its line: in a bar with no room to grow. */
+  @property({ type: Boolean, reflect: true }) floating = false;
 
   private keys = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -75,6 +114,32 @@ export class InlineConfirm extends LitElement {
   }
 
   protected render() {
+    const yes = html`<bim-button
+        class="yes"
+        data-confirm="yes"
+        label=${this.confirmLabel}
+        @click=${(event: Event) => {
+          event.stopPropagation();
+          this.answer("accept");
+        }}
+      ></bim-button>`;
+    const no = html`<bim-button
+        data-confirm="no"
+        label=${this.cancelLabel}
+        @click=${(event: Event) => {
+          event.stopPropagation();
+          this.answer("decline");
+        }}
+      ></bim-button>`;
+    if (this.floating) {
+      return html`
+        <bim-label .icon=${this.icon ?? nothing}></bim-label>
+        <div class="card" role="alertdialog">
+          <bim-label class="says">${this.says}</bim-label>
+          <div class="answers">${yes}${no}</div>
+        </div>
+      `;
+    }
     return html`
       <bim-label class="says" .icon=${this.icon ?? nothing}>${this.says}</bim-label>
       <bim-button
