@@ -169,6 +169,14 @@ export class Table<T extends TableRowData = TableRowData> extends LitElement {
   @property({ type: Boolean, attribute: "keep-rows-drawn", reflect: true })
   keepRowsDrawn = false;
 
+  /**
+   * Only the top-level rows near the view are in the page, drawn with a fixed set of row elements that take the
+   * data of the rows scrolled into view. Memory, opening and scrolling cost the same with 50 rows or 50,000.
+   * @example <bim-table virtual-rows></bim-table>
+   */
+  @property({ type: Boolean, attribute: "virtual-rows", reflect: true })
+  virtualRows = false;
+
   /** Sets one column's width (as a drag of its header does) and says so. */
   resizeColumn(column: keyof T, width: string) {
     this.columns = this._columns.map((one) => (one.name === column ? { ...one, width } : one));

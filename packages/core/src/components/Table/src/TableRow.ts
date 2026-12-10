@@ -117,6 +117,8 @@ export class TableRow<T extends TableRowData> extends LitElement {
     this.requestUpdate();
   };
 
+  private _cellCache = new Map<string, TableCell<T>>();
+
   @state()
   private _intersecting = false;
 
@@ -365,7 +367,7 @@ export class TableRow<T extends TableRowData> extends LitElement {
   }
 
   protected render() {
-    if (!(this.table && this._intersecting)) return html`${nothing}`;
+    if (!(this.table && (this._intersecting || this.table.virtualRows))) return html`${nothing}`;
     const filtered = this.columns.filter(c => !this.hiddenColumns.includes(c.name as string));
     const columnNames = filtered.map(c => c.name);
     // Each width through a variable of its column (`columnWidthVar`): a column
@@ -402,7 +404,11 @@ export class TableRow<T extends TableRowData> extends LitElement {
       )
         continue;
 
-      const cell = document.createElement("bim-table-cell") as TableCell<T>;
+      // Virtual tables reuse each column's cell when the row takes another row's data: only what differs changes in
+      // the page. ("cellcreated" is sent when a cell is made, not when it is reused.)
+      const reused = this.table.virtualRows && !this.isHeader ? this._cellCache.get(column) : undefined;
+      const cell = reused ?? (document.createElement("bim-table-cell") as TableCell<T>);
+      if (this.table.virtualRows && !this.isHeader) this._cellCache.set(column, cell);
       cell.group = this.group;
       cell.table = this.table;
       cell.row = this;
@@ -412,22 +418,27 @@ export class TableRow<T extends TableRowData> extends LitElement {
         this.table.groupedBy.includes(column)
           ? 0
           : columnNames.indexOf(column);
-      if (columnIndex === 0)
-        cell.style.marginLeft = this.table.noIndentation
+      if (columnIndex === 0) {
+        const margin = this.table.noIndentation
           ? "0"
           : `calc(${indentation} * var(--bim-table--indent-step, 1rem) + 0.9375rem)`;
-      cell.setAttribute("data-column-index", String(columnIndex));
-      cell.toggleAttribute(
-        "data-no-indentation",
-        columnIndex === 0 && this.table.noIndentation,
-      );
-      cell.toggleAttribute("data-cell-header", this.isHeader);
+        if (cell.style.marginLeft !== margin) cell.style.marginLeft = margin;
+      }
+      if (cell.getAttribute("data-column-index") !== String(columnIndex))
+        cell.setAttribute("data-column-index", String(columnIndex));
+      const noIndent = columnIndex === 0 && this.table.noIndentation;
+      if (cell.hasAttribute("data-no-indentation") !== noIndent)
+        cell.toggleAttribute("data-no-indentation", noIndent);
+      if (cell.hasAttribute("data-cell-header") !== this.isHeader)
+        cell.toggleAttribute("data-cell-header", this.isHeader);
       cell.rowData = this.data;
-      this.table.dispatchEvent(
-        new CustomEvent<CellCreatedEventDetail<T>>("cellcreated", {
-          detail: { cell },
-        }),
-      );
+      if (reused) cell.requestUpdate();
+      else
+        this.table.dispatchEvent(
+          new CustomEvent<CellCreatedEventDetail<T>>("cellcreated", {
+            detail: { cell },
+          }),
+        );
 
       cells.push(cell);
     }

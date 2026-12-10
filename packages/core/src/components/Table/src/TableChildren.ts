@@ -99,10 +99,168 @@ export class TableChildren<T extends TableRowData> extends LitElement {
 
   private _claimedKeys = new Set<string>();
 
+  // ---- virtual tables (table.virtualRows), top level only ----
+  // A fixed set of group elements, never reordered in the page: each one is placed (absolutely) where its row goes,
+  // and when its row leaves the window it takes the data of a row coming in. Scrolling changes positions and the
+  // contents of the rows coming in; nothing is created, removed or moved in the page.
+
+  private get _virtual() {
+    return !!this.table?.virtualRows && !this.group;
+  }
+
+  // Only a row that has drawn its cells for its current data has its real height.
+  private static _drawn(tg: TableGroup<any>) {
+    const row = tg.rowElement;
+    return !!row && !row.isUpdatePending && !!row.shadowRoot?.querySelector("bim-table-cell");
+  }
+
+  private _pool: TableGroup<T>[] = [];
+  private _expanded = new WeakMap<TableGroupData<T>, boolean>();
+  private _heights = new WeakMap<TableGroupData<T>, number>();
+  private _rowHeight = 0;
+  private _window = { start: 0, end: 0 };
+  private _scroller: HTMLElement | null = null;
+  private _resize?: ResizeObserver;
+
+  private _findScroller() {
+    let el: Element | null = this;
+    while (el) {
+      const root = el.getRootNode() as ShadowRoot;
+      el = el.parentElement ?? (root.host as Element | undefined) ?? null;
+      if (el && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el as HTMLElement;
+    }
+    return document.scrollingElement as HTMLElement;
+  }
+
+  private _onScroll = () => {
+    if (this._computeWindow()) this.requestUpdate();
+  };
+
+  private _heightOf(data: TableGroupData<T>) {
+    return this._heights.get(data) ?? (this._rowHeight || 30);
+  }
+
+  // Which rows are within the view plus half a view above and below. True if that changed.
+  private _computeWindow() {
+    const rows = this.data;
+    const scroller = this._scroller;
+    if (!scroller) return false;
+    const isPage = scroller === document.scrollingElement;
+    const scrollerTop = isPage ? 0 : scroller.getBoundingClientRect().top;
+    const viewTop = scrollerTop - this.getBoundingClientRect().top;
+    const viewH = isPage ? window.innerHeight : scroller.clientHeight;
+    const from = viewTop - viewH / 2;
+    const to = viewTop + viewH * 1.5;
+    let y = 0;
+    let start = rows.length;
+    let end = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      if (y >= to) { end = i; break; }
+      const h = this._heightOf(rows[i]);
+      if (start === rows.length && y + h > from) start = i;
+      y += h;
+    }
+    if (start > end) start = end;
+    if (start === this._window.start && end === this._window.end) return false;
+    this._window = { start, end };
+    return true;
+  }
+
+  private _virtualReady = false;
+
+  // Set up on the first virtual render (the table assigns itself to this list after it is connected).
+  private _setupVirtual() {
+    if (this._virtualReady) return;
+    this._virtualReady = true;
+    this._resize = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const tg = entry.target as TableGroup<T>;
+        const h = tg.offsetHeight;
+        if (!h || tg.style.display === "none" || !TableChildren._drawn(tg)) continue;
+        if (tg.childrenHidden) this._rowHeight = h;
+        if (this._heights.get(tg.data) !== h) { this._heights.set(tg.data, h); changed = true; }
+      }
+      if (changed) { this._computeWindow(); this.requestUpdate(); }
+    });
+    for (const tg of this._pool) this._resize.observe(tg);
+    // once the table is laid out
+    requestAnimationFrame(() => {
+      if (!this.isConnected) return;
+      this._scroller = this._findScroller();
+      const target = this._scroller === document.scrollingElement ? window : this._scroller;
+      target.addEventListener("scroll", this._onScroll, { passive: true });
+      this._onScroll();
+    });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._virtualReady = false;
+    if (this._scroller) {
+      const target = this._scroller === document.scrollingElement ? window : this._scroller;
+      target.removeEventListener("scroll", this._onScroll);
+      this._scroller = null;
+    }
+    this._resize?.disconnect();
+  }
+
+  private _renderWindow(depth: number) {
+    const rows = this.data;
+    if (this._scroller) this._computeWindow();
+    else this._window = { start: 0, end: Math.min(rows.length, 40) };
+    const { start, end } = this._window;
+    const wanted = new Set(rows.slice(start, end));
+    // elements whose row is still in the window keep it; the others are free to take a row coming in
+    const kept = new Map<TableGroupData<T>, TableGroup<T>>();
+    const free: TableGroup<T>[] = [];
+    for (const tg of this._pool) {
+      if (wanted.has(tg.data) && !kept.has(tg.data)) kept.set(tg.data, tg);
+      else free.push(tg);
+    }
+    let y = 0;
+    for (let i = 0; i < start; i++) y += this._heightOf(rows[i]);
+    for (let i = start; i < end; i++) {
+      const row = rows[i];
+      let tg = kept.get(row);
+      if (!tg) {
+        tg = free.pop();
+        if (tg) {
+          // the row leaving keeps its expanded/collapsed state for when it comes back (rows without id too)
+          this._expanded.set(tg.data, !tg.childrenHidden);
+          tg.rebind(row, depth, this._expanded.get(row));
+        }
+        else {
+          tg = this._createGroup(row, depth);
+          tg.style.position = "absolute";
+          tg.style.top = "0";
+          tg.style.left = "0";
+          tg.style.right = "0";
+          this._pool.push(tg);
+          this._resize?.observe(tg);
+        }
+        kept.set(row, tg);
+      }
+      if (tg.style.display) tg.style.display = "";
+      const t = `translateY(${y}px)`;
+      if (tg.style.transform !== t) tg.style.transform = t;
+      y += this._heightOf(row);
+    }
+    for (const tg of free) if (tg.style.display !== "none") tg.style.display = "none";
+    let total = y;
+    for (let i = end; i < rows.length; i++) total += this._heightOf(rows[i]);
+    return html`<slot></slot>
+      <div style="position: relative; height: ${total}px">${this._pool}</div>`;
+  }
+
   protected render() {
     this._claimedIds.clear();
     this._claimedKeys.clear();
     const depth = (this.group?.depth ?? -1) + 1;
+    if (this._virtual) {
+      this._setupVirtual();
+      return this._renderWindow(depth);
+    }
     return html`
       <slot></slot>
       ${repeat(
@@ -131,7 +289,28 @@ export class TableChildren<T extends TableRowData> extends LitElement {
     `;
   }
 
+  // Virtual tables: the rows in the window are measured after each render (a row that takes another row's data
+  // keeps its size, so a size observer alone would not report it).
+  private _measureWindow() {
+    let changed = false;
+    for (const tg of this._pool) {
+      if (tg.style.display === "none" || !TableChildren._drawn(tg)) continue;
+      const h = tg.offsetHeight;
+      if (!h) continue;
+      if (tg.childrenHidden) this._rowHeight = h;
+      if (this._heights.get(tg.data) !== h) {
+        this._heights.set(tg.data, h);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._computeWindow();
+      this.requestUpdate();
+    }
+  }
+
   protected updated() {
+    if (this._virtual) this._measureWindow();
     // Drop the elements of ids that are no longer present among the siblings.
     for (const key of this._idCache.keys()) {
       if (!this._claimedKeys.has(key)) this._idCache.delete(key);

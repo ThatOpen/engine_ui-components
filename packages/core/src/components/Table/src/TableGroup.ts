@@ -154,6 +154,24 @@ export class TableGroup<T extends TableRowData> extends LitElement {
   }
 
   /**
+   * Called by a virtual table's {@link TableChildren} when this element takes the place of another row (a different
+   * one): registered under the new id and with that row's own expand/collapse state.
+   */
+  rebind(data: TableGroupData<T>, depth: number, expanded?: boolean) {
+    if (this.data === data) return;
+    this.table?._unregisterGroup(this, this._registeredId);
+    this.reuse(data, depth);
+    this._registeredId = data.id;
+    this.table?._registerGroup(this, this._registeredId);
+    const remembered = data.id != null ? this.table?._expansionMemory.get(data.id) : undefined;
+    const hidden = expanded !== undefined ? !expanded : (remembered ?? this._initialChildrenHidden);
+    if (hidden !== this.childrenHidden) {
+      this.childrenHidden = hidden;
+      this._visualSyncPending = true;
+    }
+  }
+
+  /**
    * Rebuilds this group's row cells from the current data (no element is recreated and
    * the intersection state is kept). With `deep`, also the rows of every child group
    * currently rendered, at every depth. Batched through Lit's `requestUpdate`.
