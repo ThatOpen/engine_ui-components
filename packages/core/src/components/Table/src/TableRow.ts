@@ -12,6 +12,26 @@ import {
 } from "./types";
 import { Checkbox } from "../../Checkbox";
 
+// Rows of tables with keepRowsDrawn that start off-screen are drawn in the background, 10 every 16 ms, so scrolling
+// finds them already drawn. Not in idle time: with some browser extensions the page is never idle, and an idle queue
+// drew one row per second.
+const rowsToDraw: TableRow<any>[] = [];
+let rowDrawScheduled = false;
+const drawQueuedRows = () => {
+  rowDrawScheduled = false;
+  for (let drawn = 0; rowsToDraw.length && drawn < 10; drawn++) rowsToDraw.shift()!.drawNow();
+  if (rowsToDraw.length) scheduleRowDraw();
+};
+const scheduleRowDraw = () => {
+  if (rowDrawScheduled) return;
+  rowDrawScheduled = true;
+  window.setTimeout(drawQueuedRows, 16);
+};
+const queueRowDraw = (row: TableRow<any>) => {
+  rowsToDraw.push(row);
+  scheduleRowDraw();
+};
+
 export class TableRow<T extends TableRowData> extends LitElement {
   /**
    * CSS styles for the component.
@@ -121,7 +141,7 @@ export class TableRow<T extends TableRowData> extends LitElement {
         this._intersectTimeout = window.setTimeout(() => {
           this._intersecting = true;
         }, this._timeOutDelay);
-      } else {
+      } else if (!this.table?.keepRowsDrawn) {
         this._intersecting = false;
       }
     },
@@ -239,7 +259,13 @@ export class TableRow<T extends TableRowData> extends LitElement {
         this._intersecting = true;
       }
       this._observer.observe(this);
+      if (!this._intersecting && this.table?.keepRowsDrawn) queueRowDraw(this);
     });
+  }
+
+  /** Draws the row now if it was not drawn yet (used to draw off-screen rows in the background). */
+  drawNow() {
+    if (this.isConnected && !this._intersecting) this._intersecting = true;
   }
 
   private _headerCheckboxUpdatePending = false;
