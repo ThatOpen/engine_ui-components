@@ -368,6 +368,13 @@ export class TableRow<T extends TableRowData> extends LitElement {
 
   protected render() {
     if (!(this.table && (this._intersecting || this.table.virtualRows))) return html`${nothing}`;
+    if (this.table.virtualRows && !this.isHeader) {
+      // a row element that took another row's data shows that row's selection, not the previous one's
+      const selected = !!this._isSelected;
+      if (this.hasAttribute("selected") !== selected) this.toggleAttribute("selected", selected);
+      if (selected && this.hasAttribute("click-chosen") !== !!this.table.clickSelect)
+        this.toggleAttribute("click-chosen", !!this.table.clickSelect);
+    }
     const filtered = this.columns.filter(c => !this.hiddenColumns.includes(c.name as string));
     const columnNames = filtered.map(c => c.name);
     // Each width through a variable of its column (`columnWidthVar`): a column

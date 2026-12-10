@@ -155,7 +155,8 @@ export class TableGroup<T extends TableRowData> extends LitElement {
 
   /**
    * Called by a virtual table's {@link TableChildren} when this element takes the place of another row (a different
-   * one): registered under the new id and with that row's own expand/collapse state.
+   * one): registered under the new id and with that row's own expand/collapse state. The table sends "rowcreated"
+   * again for its row element, now showing the new row, so whatever an app set up per row is set up for it.
    */
   rebind(data: TableGroupData<T>, depth: number, expanded?: boolean) {
     if (this.data === data) return;
@@ -168,6 +169,12 @@ export class TableGroup<T extends TableRowData> extends LitElement {
     if (hidden !== this.childrenHidden) {
       this.childrenHidden = hidden;
       this._visualSyncPending = true;
+    }
+    const row = this.rowElement;
+    if (row) {
+      this.table?.dispatchEvent(
+        new CustomEvent<RowCreatedEventDetail<T>>("rowcreated", { detail: { row } }),
+      );
     }
   }
 
