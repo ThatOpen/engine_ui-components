@@ -133,6 +133,9 @@ export class TableRow<T extends TableRowData> extends LitElement {
 
   private _observer = new IntersectionObserver(
     (entries) => {
+      // virtual tables draw their rows by themselves: a row coming into or out of view changes nothing (setting
+      // this state would draw the row's cells again for nothing)
+      if (this.table?.virtualRows) return;
       window.clearTimeout(this._intersectTimeout);
       this._intersectTimeout = undefined;
       if (entries[0].isIntersecting) {
