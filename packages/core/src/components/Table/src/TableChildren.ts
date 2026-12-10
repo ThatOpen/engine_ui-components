@@ -100,9 +100,10 @@ export class TableChildren<T extends TableRowData> extends LitElement {
   private _claimedKeys = new Set<string>();
 
   // ---- virtual tables (table.virtualRows), top level only ----
-  // A fixed set of group elements, never reordered in the page: each one is placed (absolutely) where its row goes,
-  // and when its row leaves the window it takes the data of a row coming in. Scrolling changes positions and the
-  // contents of the rows coming in; nothing is created, removed or moved in the page.
+  // A set of group elements, never reordered in the page, each placed (absolutely) where its row goes. The rows in
+  // view are drawn first, then the ones around them in the background, up to virtualPoolSize rows: a list that fits
+  // ends up all drawn and scrolling changes nothing in the page. In a longer one, a row coming into view takes the
+  // element of the row furthest from the view; nothing is created, removed or moved in the page.
 
   private get _virtual() {
     return !!this.table?.virtualRows && !this.group;
@@ -205,52 +206,125 @@ export class TableChildren<T extends TableRowData> extends LitElement {
     this._resize?.disconnect();
   }
 
+  /**
+   * Most rows a virtual table keeps drawn. Up to this many, every row ends up drawn (the ones out of view in the
+   * background, a few at a time) and scrolling changes nothing in the page. Past it, the rows coming into view take
+   * the elements of the rows furthest from it.
+   */
+  static virtualPoolSize = 150;
+
+  // Rows drawn ahead in the background, around the window, while the pool can still grow.
+  private _ahead = 0;
+  private _aheadScheduled = false;
+
+  private _scheduleAhead() {
+    if (this._aheadScheduled) return;
+    this._aheadScheduled = true;
+    window.setTimeout(() => {
+      this._aheadScheduled = false;
+      if (!this.isConnected) return;
+      // what is in view is drawn first: nothing ahead until it is
+      const { start, end } = this._window;
+      const inView = this._pool.filter((tg) => tg.style.display !== "none" && this._indexInView(tg, start, end));
+      if (inView.some((tg) => !TableChildren._drawn(tg))) { this._scheduleAhead(); return; }
+      this._ahead += 10;
+      this.requestUpdate();
+    }, 16);
+  }
+
+  private _indexInView(tg: TableGroup<T>, start: number, end: number) {
+    const i = this.data.indexOf(tg.data);
+    return i >= start && i < end;
+  }
+
+  private _newPoolElement(row: TableGroupData<T>, depth: number) {
+    const tg = this._createGroup(row, depth);
+    tg.style.position = "absolute";
+    tg.style.top = "0";
+    tg.style.left = "0";
+    tg.style.right = "0";
+    this._pool.push(tg);
+    this._resize?.observe(tg);
+    return tg;
+  }
+
+  private _bind(tg: TableGroup<T>, row: TableGroupData<T>, depth: number) {
+    // the row leaving keeps its expanded/collapsed state for when it comes back (rows without id too)
+    this._expanded.set(tg.data, !tg.childrenHidden);
+    tg.rebind(row, depth, this._expanded.get(row));
+  }
+
   private _renderWindow(depth: number) {
     const rows = this.data;
+    const cap = Math.max(TableChildren.virtualPoolSize, 1);
     if (this._scroller) this._computeWindow();
     else this._window = { start: 0, end: Math.min(rows.length, 40) };
     const { start, end } = this._window;
-    const wanted = new Set(rows.slice(start, end));
-    // elements whose row is still in the window keep it; the others are free to take a row coming in
-    const kept = new Map<TableGroupData<T>, TableGroup<T>>();
+    const index = new Map<TableGroupData<T>, number>();
+    rows.forEach((row, i) => { if (!index.has(row)) index.set(row, i); });
+
+    // which element shows which row; elements whose row is gone are free
+    const elementOf = new Map<TableGroupData<T>, TableGroup<T>>();
     const free: TableGroup<T>[] = [];
     for (const tg of this._pool) {
-      if (wanted.has(tg.data) && !kept.has(tg.data)) kept.set(tg.data, tg);
+      if (index.has(tg.data) && !elementOf.has(tg.data)) elementOf.set(tg.data, tg);
       else free.push(tg);
     }
-    let y = 0;
-    for (let i = 0; i < start; i++) y += this._heightOf(rows[i]);
+    const take = (row: TableGroupData<T>, recycle: boolean) => {
+      let tg = free.pop();
+      if (!tg && this._pool.length < cap) return this._newPoolElement(row, depth);
+      if (!tg && recycle) {
+        // the element of the row furthest from the window
+        let far = -1;
+        let best: TableGroup<T> | undefined;
+        for (const [data, el] of elementOf) {
+          const i = index.get(data)!;
+          if (i >= start && i < end) continue;
+          const d = i < start ? start - i : i - end + 1;
+          if (d > far) { far = d; best = el; }
+        }
+        if (best) { elementOf.delete(best.data); tg = best; }
+      }
+      if (tg) this._bind(tg, row, depth);
+      return tg;
+    };
+    // the window first: it is what is seen
     for (let i = start; i < end; i++) {
       const row = rows[i];
-      let tg = kept.get(row);
-      if (!tg) {
-        tg = free.pop();
-        if (tg) {
-          // the row leaving keeps its expanded/collapsed state for when it comes back (rows without id too)
-          this._expanded.set(tg.data, !tg.childrenHidden);
-          tg.rebind(row, depth, this._expanded.get(row));
+      if (elementOf.has(row)) continue;
+      const tg = take(row, true);
+      if (tg) elementOf.set(row, tg);
+    }
+    // then rows around it, drawn ahead while the pool can still grow (never taking a drawn row's element)
+    if (this._ahead > 0) {
+      let added = 0;
+      for (let k = 1; added < this._ahead && (start - k >= 0 || end - 1 + k < rows.length); k++) {
+        for (const i of [end - 1 + k, start - k]) {
+          if (i < 0 || i >= rows.length || elementOf.has(rows[i])) continue;
+          if (!free.length && this._pool.length >= cap) break;
+          const tg = take(rows[i], false);
+          if (tg) { elementOf.set(rows[i], tg); added++; }
         }
-        else {
-          tg = this._createGroup(row, depth);
-          tg.style.position = "absolute";
-          tg.style.top = "0";
-          tg.style.left = "0";
-          tg.style.right = "0";
-          this._pool.push(tg);
-          this._resize?.observe(tg);
-        }
-        kept.set(row, tg);
+        if (!free.length && this._pool.length >= cap) break;
       }
-      if (tg.style.display) tg.style.display = "";
-      const t = `translateY(${y}px)`;
-      if (tg.style.transform !== t) tg.style.transform = t;
+      this._ahead = 0;
+    }
+    if (elementOf.size < Math.min(cap, rows.length)) this._scheduleAhead();
+
+    // every element where its row goes
+    let y = 0;
+    for (const row of rows) {
+      const tg = elementOf.get(row);
+      if (tg) {
+        if (tg.style.display) tg.style.display = "";
+        const t = `translateY(${y}px)`;
+        if (tg.style.transform !== t) tg.style.transform = t;
+      }
       y += this._heightOf(row);
     }
     for (const tg of free) if (tg.style.display !== "none") tg.style.display = "none";
-    let total = y;
-    for (let i = end; i < rows.length; i++) total += this._heightOf(rows[i]);
     return html`<slot></slot>
-      <div style="position: relative; height: ${total}px">${this._pool}</div>`;
+      <div style="position: relative; height: ${y}px">${this._pool}</div>`;
   }
 
   protected render() {
