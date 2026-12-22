@@ -27,6 +27,10 @@ export interface SlidingIndicatorOptions {
 export class SlidingIndicator {
   private positioned = false;
   private observed: HTMLElement | null = null;
+  // (The one it was last placed on: it slides only to another. The same one moved or resized, its row's box made wider or narrower, it
+  // follows at once: sliding there too, it trailed a fifth of a second behind every frame of a panel being dragged wider, Antonio 23-12:
+  // «el marcador morado va lento al redimensionar».)
+  private placedOn: HTMLElement | null = null;
   private readonly resized = new ResizeObserver(() => this.update());
 
   constructor(private readonly options: SlidingIndicatorOptions) {}
@@ -60,8 +64,9 @@ export class SlidingIndicator {
     const rect = active.getBoundingClientRect();
     const x = rect.left - frame.left - box.clientLeft + box.scrollLeft;
     const y = rect.top - frame.top - box.clientTop + box.scrollTop;
-    indicator.style.transition = this.positioned ? "" : "none";
+    indicator.style.transition = this.positioned && active !== this.placedOn ? "" : "none";
     this.positioned = true;
+    this.placedOn = active;
     indicator.style.width = `${rect.width}px`;
     if (this.options.axis === "both") {
       indicator.style.height = `${rect.height}px`;

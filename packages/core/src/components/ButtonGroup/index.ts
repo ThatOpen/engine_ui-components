@@ -28,6 +28,8 @@ import { SlidingIndicator } from "../../core/sliding-indicator";
  * </bim-button-group>
  * ```
  *
+ * With `compact-when-narrow`, a row too narrow for every label shows only the icons, each label then its hover text.
+ *
  * @fires change - Fired with `{ value }` when a different button is picked.
  */
 export class ButtonGroup extends LitElement {
@@ -99,6 +101,15 @@ export class ButtonGroup extends LitElement {
       border-radius: 0;
     }
 
+    /* Measured as wide as its labels need (compactWhenNarrow): each button its own width, for one read, never drawn so. */
+    :host([measuring]) .group {
+      width: max-content;
+    }
+
+    :host([measuring]) ::slotted(bim-button) {
+      flex: 0 0 auto;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .indicator {
         transition: none;
@@ -109,6 +120,22 @@ export class ButtonGroup extends LitElement {
   /** The `value` of the currently active child `<bim-button>`. */
   @property({ type: String, reflect: true })
   value?: string;
+
+  /**
+   * 🔴 TOO NARROW FOR ITS LABELS, ONLY ITS ICONS (Antonio 23-12, the Items column's Tree / Categories / Systems / Models: «las pestañas deberían
+   * comprimirse a iconos con tooltip, solo cuando estén comprimidas»): when the row is narrower than its buttons with their labels need, every
+   * button shows its icon alone and says its label on hover (`data-tooltip`); wide enough again, the labels come back and the hover text goes.
+   * Off unless asked: a group without it lays out as before.
+   */
+  @property({ type: Boolean, reflect: true, attribute: "compact-when-narrow" })
+  compactWhenNarrow = false;
+
+  /** Whether it shows only its icons now (`compactWhenNarrow`). */
+  @property({ type: Boolean, reflect: true })
+  compacted = false;
+
+  private _widthSeen = new ResizeObserver(() => this._fitTheLabels());
+  private _labelsNeed: number | null = null;
 
   private _indicatorRef = createRef<HTMLDivElement>();
   // (Slid by the one indicator every row shares, `SlidingIndicator`: hidden with none active, and with the active button's corners.)
@@ -125,16 +152,70 @@ export class ButtonGroup extends LitElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "group");
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._widthSeen.observe(this);
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._widthSeen.disconnect();
     this._indicator.dispose();
     for (const el of this.children) {
       if (el.tagName === "BIM-BUTTON") el.removeEventListener("click", this._onClick);
     }
   }
 
+  /**
+   * How wide its buttons are with their labels shown: each as wide as it would be on its own, read once while they show them. Not from
+   * the buttons as laid out: they share the row (`flex: 1 1 0`), so their width says what they are given, not what they need. (Read
+   * while its labels are hidden, it would be the icons' width: then the one read before is kept.)
+   */
+  private _labelsWidth() {
+    if (this.compacted) return null;
+    this.setAttribute("measuring", "");
+    let total = 0;
+    for (const el of this.children) if (el.tagName === "BIM-BUTTON") total += el.getBoundingClientRect().width;
+    this.removeAttribute("measuring");
+    return total > 0 ? total : null;
+  }
+
+  private _fitTheLabels() {
+    if (!this.compactWhenNarrow) {
+      if (this.compacted) this._showTheLabels(true);
+      return;
+    }
+    const wide = this.getBoundingClientRect().width;
+    if (!(wide > 0)) return;
+    // (Read again each time they are shown, so a label changed, another language, is read as it is now; hidden, the last one read.)
+    if (!this.compacted) this._labelsNeed = this._labelsWidth() ?? this._labelsNeed;
+    if (this._labelsNeed === null) return;
+    // (The measure itself notifies the observer again: nothing changed, nothing done.)
+    // (A few pixels between the two ways, so a width right at the edge does not flick between them.)
+    const fits = this.compacted ? wide >= this._labelsNeed + 8 : wide >= this._labelsNeed;
+    if (fits === !this.compacted) return;
+    this._showTheLabels(fits);
+  }
+
+  private _showTheLabels(shown: boolean) {
+    this.compacted = !shown;
+    for (const el of this.children) {
+      if (el.tagName !== "BIM-BUTTON") continue;
+      el.toggleAttribute("label-hidden", !shown);
+      // (Its hover text only while its label is hidden, and only one put here: one its own is left as it was.)
+      if (!shown && !el.hasAttribute("data-tooltip")) {
+        el.setAttribute("data-tooltip", el.getAttribute("label") ?? "");
+        el.setAttribute("data-tooltip-from-group", "");
+      } else if (shown && el.hasAttribute("data-tooltip-from-group")) {
+        el.removeAttribute("data-tooltip");
+        el.removeAttribute("data-tooltip-from-group");
+      }
+    }
+  }
+
   protected updated(changed: PropertyValues) {
     super.updated(changed);
+    if (changed.has("compactWhenNarrow")) this._fitTheLabels();
     if (changed.has("value")) {
       this._syncActive();
       this._updateIndicator();
@@ -158,6 +239,10 @@ export class ButtonGroup extends LitElement {
     }
     this._syncActive();
     this._updateIndicator();
+    // (Other buttons, other labels: their width read again, with the labels shown, after they are drawn.)
+    this._labelsNeed = null;
+    if (this.compacted) this._showTheLabels(true);
+    requestAnimationFrame(() => this._fitTheLabels());
   };
 
   private _syncActive() {
