@@ -259,6 +259,8 @@ export const ICONS = {
   "tool.copyToLevel": "tabler:stack-push",
   "tool.wallJoins": "tabler:border-corners",
   "tool.joinGeometry": "tabler:layers-intersect",
+  // (Cut geometry: what is cut pressed, then what cuts it. Scissors, so it is not mistaken for Join geometry beside it, Antonio 25-12.)
+  "tool.cutGeometry": "tabler:cut",
   "tool.blend": "tabler:box-multiple",
   "tool.extrude": "tabler:box",
   "tool.instanced": "tabler:copy",
