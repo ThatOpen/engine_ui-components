@@ -542,6 +542,8 @@ export const ICONS = {
   "sketch.addPoint": "tabler:circle-plus",
   "sketch.removePoint": "tabler:circle-minus",
   "sketch.pick": "tabler:click",
+  // (A value at random, beside a field: `ToolOption.buttons`, 25-12.)
+  "field.random": "tabler:arrows-shuffle",
   "sketch.pickEdge": "tabler:vector-triangle",
   "sketch.halfEllipse": "tabler:oval-vertical",
   commands: "tabler:terminal-2",
