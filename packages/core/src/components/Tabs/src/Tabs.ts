@@ -407,6 +407,10 @@ export class Tabs extends LitElement {
   firstUpdated() {
     this._ro = new ResizeObserver(() => this._checkOverflow());
     this._ro.observe(this);
+    // (And the strip it measures by: a switcher hidden by its host's rule, a tab not offered in an edit, takes its ghost with it, and what is
+    // needed shrinks without the tabs changing.)
+    const measure = this.renderRoot.querySelector<HTMLElement>(".switchers-measure");
+    if (measure) this._ro.observe(measure);
     requestAnimationFrame(() => this._checkOverflow());
   }
 
@@ -574,7 +578,7 @@ export class Tabs extends LitElement {
         <div class="switchers-measure" aria-hidden="true">
           ${this._switcherData.map(
             (s) => html`
-              <div class="switcher-ghost">
+              <div class="switcher-ghost" data-name=${s.name}>
                 <bim-label .icon=${s.icon}>${s.label ?? ""}</bim-label>
               </div>
             `,
