@@ -69,6 +69,20 @@ export class Toolbar extends LitElement {
       width: var(--bim-toolbar--vertical-w, min-content);
     }
 
+    /* \`wrap\`: told to the sections through inherited variables, which also reach one that is not its direct child
+       (slotted, or inside a \`display: contents\`). */
+    :host([wrap]:not([vertical])) {
+      --bim-toolbar--wrap: wrap;
+      --bim-toolbar-section--flex: 1 1 auto;
+      --bim-toolbar-section--justify: center;
+      max-width: 100%;
+    }
+
+    :host([wrap]:not([vertical])) .parent {
+      flex-wrap: wrap;
+      width: auto;
+    }
+
     ::slotted(bim-toolbar-section:not(:last-child)) {
       border-right: var(--bim-toolbar--divider, 1px solid var(--bim-ui_bg-contrast-20));
       border-bottom: none;
@@ -102,6 +116,14 @@ export class Toolbar extends LitElement {
   @property({ type: Boolean, reflect: true })
   sliding = false;
 
+  /**
+   * When `true`, a horizontal toolbar with less room than it needs goes on in further rows: its sections first, and the
+   * buttons of a section wider than the toolbar. With room for it all it looks the same as without.
+   * @defaultValue false
+   */
+  @property({ type: Boolean, reflect: true })
+  wrap = false;
+
   private _indicatorRef = createRef<HTMLDivElement>();
   private _indicator = new SlidingIndicator({
     indicator: () => this._indicatorRef.value,
@@ -110,7 +132,15 @@ export class Toolbar extends LitElement {
     whenNone: "hide",
   });
   /** Hears a button of it made active or not, anywhere in its sections. */
-  private _activeChanges = new MutationObserver(() => this._indicator.update());
+  private _activeChanges = new MutationObserver(() => {
+    this._layRows();
+    this._indicator.update();
+  });
+  /** With `wrap`, a change of size moves its sections to other rows, and the button in hand with them. */
+  private _resized = new ResizeObserver(() => {
+    this._layRows();
+    this._indicator.update();
+  });
 
   override set hidden(value: boolean) {
     super.hidden = value;
@@ -126,12 +156,15 @@ export class Toolbar extends LitElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "toolbar");
     this.addEventListener("keydown", this._onKeyDown);
     this._activeChanges.observe(this, { subtree: true, childList: true, attributes: true, attributeFilter: ["active", "hidden"] });
+    // (Moved to another place, it is not updated again.)
+    if (this.hasUpdated) this._layRows();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._onKeyDown);
     this._activeChanges.disconnect();
+    this._watch([]);
     this._indicator.dispose();
   }
 
@@ -162,8 +195,53 @@ export class Toolbar extends LitElement {
     if (changed.has("vertical") || changed.has("labelsHidden")) {
       this.updateSections();
     }
+    if (changed.has("wrap") || changed.has("vertical") || !this.hasUpdated) this._layRows();
     this._indicator.update();
   }
+
+  /** Its sections, also those that come through a slot or inside another element. */
+  private _allSections() {
+    const found: ToolbarSection[] = [];
+    const look = (elements: Iterable<Element>) => {
+      for (const one of elements) {
+        if (one instanceof ToolbarSection) found.push(one);
+        else if (one instanceof HTMLSlotElement) look(one.assignedElements({ flatten: true }));
+        else look(one.children);
+      }
+    };
+    look(this.children);
+    return found;
+  }
+
+  /** Marks the sections that begin and end a row, for their dividers not to be drawn there. */
+  private _layRows() {
+    const wraps = this.wrap && !this.vertical && this.isConnected;
+    if (!wraps && this._watched.size === 0) return;
+    const sections = this._allSections();
+    this._watch(wraps ? [this, ...sections] : []);
+    const shown = wraps ? sections.filter((one) => one.offsetWidth > 0) : [];
+    const tops = shown.map((one) => Math.round(one.getBoundingClientRect().top));
+    for (const one of sections) {
+      const at = shown.indexOf(one);
+      one.toggleAttribute("row-start", at >= 0 && tops[at - 1] !== tops[at]);
+      one.toggleAttribute("row-end", at >= 0 && tops[at + 1] !== tops[at]);
+    }
+  }
+
+  private _watched = new Set<Element>();
+
+  /** Only what is new is observed: observing again tells its size again, without end. */
+  private _watch(elements: Element[]) {
+    const wanted = new Set(elements);
+    for (const one of this._watched) if (!wanted.has(one)) this._resized.unobserve(one);
+    for (const one of wanted) if (!this._watched.has(one)) this._resized.observe(one);
+    this._watched = wanted;
+  }
+
+  private _onSlotChange = () => {
+    this.updateSections();
+    this._layRows();
+  };
 
   private updateSections() {
     for (const child of this.children) {
@@ -180,7 +258,7 @@ export class Toolbar extends LitElement {
     return html`
       <div class="parent">
         <div class="indicator" ${ref(this._indicatorRef)} hidden aria-hidden="true"></div>
-        <slot @slotchange=${this.updateSections}></slot>
+        <slot @slotchange=${this._onSlotChange}></slot>
       </div>
     `;
   }
