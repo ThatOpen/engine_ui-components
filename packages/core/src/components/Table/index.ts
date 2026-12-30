@@ -158,6 +158,25 @@ export class Table<T extends TableRowData = TableRowData> extends LitElement {
   @property({ type: Boolean, attribute: "resizable-columns", reflect: true })
   resizableColumns = false;
 
+  /**
+   * Rows stay drawn once drawn, and the rows that start off-screen are drawn in the background right after the
+   * visible ones, so scrolling never shows empty rows. Off by default: rows are drawn only near the view and erased
+   * when they leave it, which keeps very long tables light. Worth turning on for lists of up to a few thousand rows,
+   * especially where browser extensions that watch every page change (password managers) are common: each erase and
+   * redraw made one such extension take 3–6 s to fill a 50-row list after a scroll; with this on, ~20 ms.
+   * @example <bim-table keep-rows-drawn></bim-table>
+   */
+  @property({ type: Boolean, attribute: "keep-rows-drawn", reflect: true })
+  keepRowsDrawn = false;
+
+  /**
+   * Only the top-level rows near the view are in the page, drawn with a fixed set of row elements that take the
+   * data of the rows scrolled into view. Memory, opening and scrolling cost the same with 50 rows or 50,000.
+   * @example <bim-table virtual-rows></bim-table>
+   */
+  @property({ type: Boolean, attribute: "virtual-rows", reflect: true })
+  virtualRows = false;
+
   /** Sets one column's width (as a drag of its header does) and says so. */
   resizeColumn(column: keyof T, width: string) {
     this.columns = this._columns.map((one) => (one.name === column ? { ...one, width } : one));
@@ -943,6 +962,23 @@ export class Table<T extends TableRowData = TableRowData> extends LitElement {
    * ```
    */
   get dataKeys() {
+    // Every row asks for it (through hiddenColumns) each time it draws: walking all the data each time made drawing
+    // the rows cost n². Computed once per data array (and length).
+    if (this._dataKeys && this._dataKeysOf === this.data && this._dataKeysLength === this.data?.length) {
+      return this._dataKeys;
+    }
+    const keys = this.collectDataKeys();
+    this._dataKeysOf = this.data;
+    this._dataKeysLength = this.data?.length;
+    this._dataKeys = keys;
+    return keys;
+  }
+
+  private _dataKeys?: (keyof T)[];
+  private _dataKeysOf?: TableGroupData<T>[];
+  private _dataKeysLength?: number;
+
+  private collectDataKeys() {
     const keys = new Set<keyof T>();
 
     const collectKeys = (data: TableGroupData<T>[]) => {

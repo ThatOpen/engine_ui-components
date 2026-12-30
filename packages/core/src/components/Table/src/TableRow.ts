@@ -12,6 +12,26 @@ import {
 } from "./types";
 import { Checkbox } from "../../Checkbox";
 
+// Rows of tables with keepRowsDrawn that start off-screen are drawn in the background, 10 every 16 ms, so scrolling
+// finds them already drawn. Not in idle time: with some browser extensions the page is never idle, and an idle queue
+// drew one row per second.
+const rowsToDraw: TableRow<any>[] = [];
+let rowDrawScheduled = false;
+const drawQueuedRows = () => {
+  rowDrawScheduled = false;
+  for (let drawn = 0; rowsToDraw.length && drawn < 10; drawn++) rowsToDraw.shift()!.drawNow();
+  if (rowsToDraw.length) scheduleRowDraw();
+};
+const scheduleRowDraw = () => {
+  if (rowDrawScheduled) return;
+  rowDrawScheduled = true;
+  window.setTimeout(drawQueuedRows, 16);
+};
+const queueRowDraw = (row: TableRow<any>) => {
+  rowsToDraw.push(row);
+  scheduleRowDraw();
+};
+
 export class TableRow<T extends TableRowData> extends LitElement {
   /**
    * CSS styles for the component.
@@ -97,26 +117,40 @@ export class TableRow<T extends TableRowData> extends LitElement {
     this.requestUpdate();
   };
 
+  private _cellCache = new Map<string, TableCell<T>>();
+
   @state()
   private _intersecting = false;
 
   // private _cacheTimeout?: number
   private _intersectTimeout?: number;
-  private _timeOutDelay = 250;
+  // A row draws its cells as soon as it comes near the view. It used to wait 250 ms the first time, and to start only
+  // 36 px before showing, so scrolling a long table showed empty rows that filled in afterwards (2,000 rows: 680–780 ms
+  // until a new screen was filled, empty rows in 100 of 120 frames of a steady scroll). Prepared one screen ahead and
+  // with no wait, a new screen is filled in 240–390 ms and empty rows show in 10–21 of 120 frames, with the same
+  // frame times.
+  private _timeOutDelay = 0;
 
   private _observer = new IntersectionObserver(
     (entries) => {
+      // virtual tables draw their rows by themselves: a row coming into or out of view changes nothing (setting
+      // this state would draw the row's cells again for nothing)
+      if (this.table?.virtualRows) return;
       window.clearTimeout(this._intersectTimeout);
       this._intersectTimeout = undefined;
       if (entries[0].isIntersecting) {
+        if (this._timeOutDelay <= 0) {
+          this._intersecting = true;
+          return;
+        }
         this._intersectTimeout = window.setTimeout(() => {
           this._intersecting = true;
         }, this._timeOutDelay);
-      } else {
+      } else if (!this.table?.keepRowsDrawn) {
         this._intersecting = false;
       }
     },
-    { rootMargin: "36px" },
+    { rootMargin: "100% 0px" },
   );
 
   private get _isSelected() {
@@ -230,7 +264,13 @@ export class TableRow<T extends TableRowData> extends LitElement {
         this._intersecting = true;
       }
       this._observer.observe(this);
+      if (!this._intersecting && this.table?.keepRowsDrawn) queueRowDraw(this);
     });
+  }
+
+  /** Draws the row now if it was not drawn yet (used to draw off-screen rows in the background). */
+  drawNow() {
+    if (this.isConnected && !this._intersecting) this._intersecting = true;
   }
 
   private _headerCheckboxUpdatePending = false;
@@ -330,7 +370,14 @@ export class TableRow<T extends TableRowData> extends LitElement {
   }
 
   protected render() {
-    if (!(this.table && this._intersecting)) return html`${nothing}`;
+    if (!(this.table && (this._intersecting || this.table.virtualRows))) return html`${nothing}`;
+    if (this.table.virtualRows && !this.isHeader) {
+      // a row element that took another row's data shows that row's selection, not the previous one's
+      const selected = !!this._isSelected;
+      if (this.hasAttribute("selected") !== selected) this.toggleAttribute("selected", selected);
+      if (selected && this.hasAttribute("click-chosen") !== !!this.table.clickSelect)
+        this.toggleAttribute("click-chosen", !!this.table.clickSelect);
+    }
     const filtered = this.columns.filter(c => !this.hiddenColumns.includes(c.name as string));
     const columnNames = filtered.map(c => c.name);
     // Each width through a variable of its column (`columnWidthVar`): a column
@@ -367,7 +414,11 @@ export class TableRow<T extends TableRowData> extends LitElement {
       )
         continue;
 
-      const cell = document.createElement("bim-table-cell") as TableCell<T>;
+      // Virtual tables reuse each column's cell when the row takes another row's data: only what differs changes in
+      // the page. ("cellcreated" is sent when a cell is made, not when it is reused.)
+      const reused = this.table.virtualRows && !this.isHeader ? this._cellCache.get(column) : undefined;
+      const cell = reused ?? (document.createElement("bim-table-cell") as TableCell<T>);
+      if (this.table.virtualRows && !this.isHeader) this._cellCache.set(column, cell);
       cell.group = this.group;
       cell.table = this.table;
       cell.row = this;
@@ -377,22 +428,27 @@ export class TableRow<T extends TableRowData> extends LitElement {
         this.table.groupedBy.includes(column)
           ? 0
           : columnNames.indexOf(column);
-      if (columnIndex === 0)
-        cell.style.marginLeft = this.table.noIndentation
+      if (columnIndex === 0) {
+        const margin = this.table.noIndentation
           ? "0"
           : `calc(${indentation} * var(--bim-table--indent-step, 1rem) + 0.9375rem)`;
-      cell.setAttribute("data-column-index", String(columnIndex));
-      cell.toggleAttribute(
-        "data-no-indentation",
-        columnIndex === 0 && this.table.noIndentation,
-      );
-      cell.toggleAttribute("data-cell-header", this.isHeader);
+        if (cell.style.marginLeft !== margin) cell.style.marginLeft = margin;
+      }
+      if (cell.getAttribute("data-column-index") !== String(columnIndex))
+        cell.setAttribute("data-column-index", String(columnIndex));
+      const noIndent = columnIndex === 0 && this.table.noIndentation;
+      if (cell.hasAttribute("data-no-indentation") !== noIndent)
+        cell.toggleAttribute("data-no-indentation", noIndent);
+      if (cell.hasAttribute("data-cell-header") !== this.isHeader)
+        cell.toggleAttribute("data-cell-header", this.isHeader);
       cell.rowData = this.data;
-      this.table.dispatchEvent(
-        new CustomEvent<CellCreatedEventDetail<T>>("cellcreated", {
-          detail: { cell },
-        }),
-      );
+      if (reused) cell.requestUpdate();
+      else
+        this.table.dispatchEvent(
+          new CustomEvent<CellCreatedEventDetail<T>>("cellcreated", {
+            detail: { cell },
+          }),
+        );
 
       cells.push(cell);
     }
