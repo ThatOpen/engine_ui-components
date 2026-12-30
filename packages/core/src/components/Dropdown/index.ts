@@ -188,6 +188,44 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         fill: color-mix(in lab, var(--bim-ui_main-base), white 30%);
       }
 
+      /* An option's group: a heading, and its options hung from it as the rows of a tree. */
+      .group {
+        display: flex;
+        align-items: center;
+        padding: 0 0.5rem;
+        min-height: 1.75rem;
+        user-select: none;
+        --bim-label--c: var(--bim-ui_bg-contrast-60);
+      }
+
+      .group bim-label {
+        white-space: normal;
+        min-width: 0;
+      }
+
+      .option.grouped {
+        position: relative;
+        padding-left: 1.75rem;
+      }
+
+      .option.grouped::before {
+        content: "";
+        position: absolute;
+        left: 0.9rem;
+        top: 0;
+        bottom: 0;
+        width: 0.6rem;
+        border-left: 1px solid var(--bim-ui_bg-contrast-40);
+        background: linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 50% / 100% 1px no-repeat;
+      }
+
+      .option.grouped.last::before {
+        border-left: none;
+        background:
+          linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 50% / 100% 1px no-repeat,
+          linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 0 / 1px 50% no-repeat;
+      }
+
       .no-options {
         --bim-label--c: var(--bim-ui_bg-contrast-60);
         padding: 0.25rem 0.5rem;
@@ -319,9 +357,13 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
 
   private get _hasVisibleOptions() {
     if (!this._searchValue) return this._options.length > 0;
-    return this._options.some((o) =>
-      (o.label ?? String(o.value) ?? "").toLowerCase().includes(this._searchValue),
-    );
+    return this._options.some((o) => this._found(o));
+  }
+
+  /** Whether an option answers the search: by its own name, or by the group it stands under. */
+  private _found(option: Option): boolean {
+    if (!this._searchValue) return true;
+    return [option.label ?? String(option.value) ?? "", option.group ?? ""].some((one) => one.toLowerCase().includes(this._searchValue));
   }
 
   /**
@@ -564,17 +606,21 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
 
   private _renderOption(option: Option, index: number) {
     const checked = this._value.has(option);
-    const hidden = this._searchValue
-      ? !(option.label ?? String(option.value) ?? "")
-          .toLowerCase()
-          .includes(this._searchValue)
-      : false;
-
-    if (hidden) return nothing;
+    if (!this._found(option)) return nothing;
+    const grouped = option.group !== undefined;
+    // (The one before it and the one after it that are seen: where its group begins and ends.)
+    let [before, after] = [index - 1, index + 1];
+    if (grouped) {
+      while (before >= 0 && !this._found(this._options[before]!)) before--;
+      while (after < this._options.length && !this._found(this._options[after]!)) after++;
+    }
+    const first = grouped && this._options[before]?.group !== option.group;
+    const last = grouped && this._options[after]?.group !== option.group;
 
     return html`
+      ${first ? html`<div class="group" role="presentation"><bim-label .icon=${option.groupIcon}>${option.group}</bim-label></div>` : nothing}
       <div
-        class=${classMap({ option: true, checked })}
+        class=${classMap({ option: true, checked, grouped, last })}
         role="option"
         aria-selected=${checked}
         tabindex="-1"
