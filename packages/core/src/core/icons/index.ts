@@ -542,6 +542,7 @@ export const ICONS = {
   "sketch.pick": "tabler:click",
   "sketch.pickEdge": "tabler:vector-triangle",
   "sketch.halfEllipse": "tabler:oval-vertical",
+  "sketch.slopeArrow": "tabler:trending-up",
   commands: "tabler:terminal-2",
   keyboard: "mdi:keyboard",
   snap: "tabler:magnet",
