@@ -23,7 +23,7 @@ export class Modal extends LitElement {
       background-color: var(--bim-modal--bg, var(--bim-ui_bg-contrast-10));
       color: var(--bim-modal--c, var(--bim-ui_bg-contrast-80));
       min-width: 20rem;
-      max-width: min(90vw, 36rem);
+      max-width: min(90vw, var(--bim-modal--maw, 36rem));
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
     }
 
@@ -91,6 +91,10 @@ export class Modal extends LitElement {
   /** Disables both buttons and shows a spinner on confirm while an async operation runs. */
   @property({ type: Boolean, reflect: true })
   loading = false;
+
+  /** The confirm button alone off: there is nothing to confirm yet. */
+  @property({ type: Boolean, attribute: "confirm-disabled" })
+  confirmDisabled = false;
 
   private _dialog = createRef<HTMLDialogElement>();
 
@@ -182,7 +186,7 @@ export class Modal extends LitElement {
           <bim-button
             label=${this.confirmLabel}
             .loading=${this.loading}
-            ?disabled=${this.loading}
+            ?disabled=${this.loading || this.confirmDisabled}
             style="background-color: var(--bim-ui_main-base);"
             @click=${this._confirm}>
           </bim-button>
