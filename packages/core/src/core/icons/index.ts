@@ -202,6 +202,7 @@ export const ICONS = {
   "category.window": "tabler:window",
   "category.opening": "drawn:opening",
   "category.furniture": "tabler:sofa",
+  "category.curtainPanel": "drawn:curtain-panel",
   "category.casework": "drawn:casework",
   "category.furnitureSystem": "tabler:desk",
   "category.sanitary": "tabler:bath",
