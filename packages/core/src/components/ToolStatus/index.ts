@@ -93,13 +93,16 @@ export class ToolStatus extends LitElement {
       color: var(--bim-ui_bg-contrast-80);
     }
 
-    /* The help: a panel of its own, the chip's look, just under it. */
+    /* The help: a panel of its own, the chip's look, just under it, and over everything (a popover: an app's own bar under the chip, its Finish and
+       Cancel, covered it, Antonio 31-12). Where it stands is said as it is shown. */
     .help {
-      position: absolute;
-      top: calc(100% + 0.5rem);
-      z-index: 1;
+      position: fixed;
+      margin: 0;
+      inset: auto;
+      color: inherit;
+      font: inherit;
       box-sizing: border-box;
-      min-width: max(100%, 16rem);
+      min-width: max(var(--_chip-width, 0px), 16rem);
       max-width: 24rem;
       display: grid;
       grid-template-columns: auto 1fr;
@@ -115,12 +118,13 @@ export class ToolStatus extends LitElement {
       pointer-events: none;
     }
 
-    .help.start {
-      left: 0;
-    }
-
-    .help.end {
-      right: 0;
+    .about {
+      grid-column: 1 / -1;
+      color: var(--bim-ui_bg-contrast-100);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--bim-ui_bg-contrast-20);
     }
 
     .keys {
@@ -149,6 +153,10 @@ export class ToolStatus extends LitElement {
   @property({ type: String })
   detail?: string;
 
+  /** What the tool is for, over its gestures in the help. */
+  @property({ type: String })
+  about?: string;
+
   /** How the tool is used: each gesture or keys and what it does. */
   @property({ type: Array, attribute: false })
   shortcuts: ToolShortcut[] = [];
@@ -156,10 +164,6 @@ export class ToolStatus extends LitElement {
   /** Whether the help is shown: while the pointer is over the chip. */
   @state()
   private _helping = false;
-
-  /** The side the help hangs from: the chip's own side of the page. */
-  @state()
-  private _side: "start" | "end" = "start";
 
   connectedCallback() {
     super.connectedCallback();
@@ -175,15 +179,30 @@ export class ToolStatus extends LitElement {
 
   private _enter = () => {
     if (this.shortcuts.length === 0) return;
-    const rect = this.getBoundingClientRect();
-    const middle = (this.ownerDocument.defaultView?.innerWidth ?? 0) / 2;
-    this._side = rect.left + rect.width / 2 > middle ? "end" : "start";
     this._helping = true;
   };
 
   private _leave = () => {
     this._helping = false;
   };
+
+  /** Shows the help just under the chip, hung from the chip's own side of the page. The chip grows with what it says: placed again each time. */
+  private _place() {
+    const help = this.renderRoot.querySelector<HTMLElement>("[data-help]");
+    if (!help) return;
+    const chip = this.getBoundingClientRect();
+    const wide = this.ownerDocument.defaultView?.innerWidth ?? 0;
+    const onTheRight = chip.left + chip.width / 2 > wide / 2;
+    help.style.setProperty("--_chip-width", `${chip.width}px`);
+    help.style.top = `${chip.bottom + 8}px`;
+    help.style.left = onTheRight ? "auto" : `${chip.left}px`;
+    help.style.right = onTheRight ? `${wide - chip.right}px` : "auto";
+    if (!help.matches(":popover-open")) help.showPopover?.();
+  }
+
+  protected updated() {
+    this._place();
+  }
 
   protected render() {
     const helps = this.shortcuts.length > 0;
@@ -195,7 +214,8 @@ export class ToolStatus extends LitElement {
       </div>
       ${this.detail ? html`<div class="detail">${this.detail}</div>` : nothing}
       ${helps && this._helping
-        ? html`<div class="help ${this._side}" data-help>
+        ? html`<div class="help" popover="manual" data-help>
+            ${this.about ? html`<span class="about">${this.about}</span>` : nothing}
             ${this.shortcuts.map(
               (one) => html`<span class="keys">${one.keys}</span><span class="action">${one.action}</span>`,
             )}
