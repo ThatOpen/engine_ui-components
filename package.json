@@ -7,7 +7,7 @@
     "Pablo Aguilar (https://github.com/pabloaguilarv)"
   ],
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "build-core": "yarn workspace @thatopen/ui build",
     "build-obc": "yarn workspace @thatopen/ui-obc build",
     "build-libraries": "yarn build-core && yarn build-obc",

@@ -30,7 +30,7 @@
     "url": "git+https://github.com/ThatOpen/engine_ui-components/tree/main/packages/ui-components-obc.git"
   },
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "build": "tsc --p ./tsconfig-build.json && vite build",
     "prepublishOnly": "yarn build",
     "publish-repo": "npm publish"
