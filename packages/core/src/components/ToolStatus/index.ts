@@ -33,7 +33,7 @@ export class ToolStatus extends LitElement {
       align-items: stretch;
       gap: 0.2rem;
       padding: 0.25rem 0.6rem;
-      border-radius: 0.5rem;
+      border-radius: var(--bim-ui_frame--bdrs, 0.5rem);
       background: var(--bim-tool-status--bgc, var(--bim-ui_bg-contrast-10));
       border: 1px solid var(--bim-ui_bg-contrast-20);
       color: var(--bim-ui_bg-contrast-100);
@@ -111,7 +111,7 @@ export class ToolStatus extends LitElement {
          una explicación y empieza la siguiente»). */
       row-gap: 0.55rem;
       padding: 0.55rem 0.7rem;
-      border-radius: 0.5rem;
+      border-radius: var(--bim-ui_frame--bdrs, 0.5rem);
       background: var(--bim-tool-status--bgc, var(--bim-ui_bg-contrast-10));
       border: 1px solid var(--bim-ui_bg-contrast-20);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);

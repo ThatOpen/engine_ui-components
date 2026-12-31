@@ -277,27 +277,28 @@ export class Tabs extends LitElement {
 
       /* Floating dock borders match the panel/toolbar border (1px bg-contrast-20
          = #3C3C41), so the whole dock frames uniformly. Was contrast-40
-         (#5F5F64, lighter). Themeable via --bim-tabs--switchers-bdc. */
+         (#5F5F64, lighter). Themeable via --bim-tabs--switchers-bdc.
+         Its corners are those of every frame of the app, --bim-ui_frame--bdrs. */
       :host([floating]:not([bottom])) .switchers {
-        border-radius: var(--bim-ui_size-2xs) var(--bim-ui_size-2xs) 0 0;
+        border-radius: var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs)) var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs)) 0 0;
         border: 1px solid var(--bim-tabs--switchers-bdc, var(--bim-ui_bg-contrast-20));
         border-bottom: none;
       }
 
       :host([floating][bottom]) .switchers {
-        border-radius: 0 0 var(--bim-ui_size-2xs) var(--bim-ui_size-2xs);
+        border-radius: 0 0 var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs)) var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs));
         border: 1px solid var(--bim-tabs--switchers-bdc, var(--bim-ui_bg-contrast-20));
         border-top: none;
       }
 
       :host([floating][tab="hidden"]) .switchers {
-        border-radius: var(--bim-ui_size-2xs);
+        border-radius: var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs));
         border: 1px solid var(--bim-tabs--switchers-bdc, var(--bim-ui_bg-contrast-20));
       }
 
       :host([floating]) .content {
         border: 1px solid var(--bim-tabs--switchers-bdc, var(--bim-ui_bg-contrast-20));
-        border-radius: var(--bim-ui_size-2xs);
+        border-radius: var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs));
         background-color: var(--bim-ui_bg-base);
       }
 
