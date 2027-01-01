@@ -51,16 +51,6 @@ export class PanelSection extends LitElement implements HasName {
         outline-offset: -2px;
       }
 
-      @media (prefers-reduced-motion: reduce) {
-        .expand-icon {
-          transition: none;
-        }
-
-        .components {
-          transition: none;
-        }
-      }
-
       :host(:not([fixed])) .header:hover .title > bim-label {
         --bim-label--c: transparent;
         background: linear-gradient(90deg, var(--bim-ui_accent-base) 0%, color-mix(in srgb, var(--bim-ui_accent-base) 60%, var(--bim-ui_bg-contrast-60)) 130%);
@@ -178,11 +168,58 @@ export class PanelSection extends LitElement implements HasName {
         overflow: visible;
       }
 
+      /* Only the last one is stretched: the others are as tall as what they
+         hold, header over content, with nothing to share out. */
+      :host(:not([scrollable]):not(:last-child)) .parent {
+        display: block;
+        min-height: 0;
+      }
+
+      /* Its content is what scrolls, never the whole: one scroll box to settle
+         in each layout, not two, one inside the other. */
+      :host([scrollable]) .parent {
+        overflow: hidden;
+      }
+
+      /* The same opening and closing with the height itself where the browser
+         can animate to "auto": each grid row above asks its content's height
+         twice, so sections inside sections were laid out 4, 16, 64 times and a
+         properties panel took most of every frame of a divider dragged (1-1:
+         7.9 ms a layout, 2.5 so; same heights). Elsewhere the grid stays. */
+      @supports (interpolate-size: allow-keywords) {
+        :host(:not([scrollable])) .components {
+          display: block;
+          interpolate-size: allow-keywords;
+          height: auto;
+          transition: height var(--bim-ui_duration-md) var(--bim-ui_ease-standard);
+        }
+
+        :host(:not([scrollable]):not([fixed])[collapsed]) .components {
+          height: 0;
+        }
+
+        :host(:not([scrollable])) .components-inner {
+          min-height: 100%;
+          box-sizing: border-box;
+        }
+      }
+
       /* Tables scroll on their own by default; inside a non-scrollable
          section they grow too, so the panel stays the only scrollbar. */
       :host(:not([scrollable])) ::slotted(bim-table) {
         overflow: visible;
         height: auto;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .expand-icon {
+          transition: none;
+        }
+
+        :host .components,
+        :host(:not([scrollable])) .components {
+          transition: none;
+        }
       }
 
       .header-start,

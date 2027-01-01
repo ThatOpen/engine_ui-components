@@ -101,6 +101,12 @@ export class ButtonGroup extends LitElement {
       border-radius: 0;
     }
 
+    /* (Each as wide as its own label asks, and what is left shared: with equal shares a row wide enough for all of them together still
+       cut the longest, "Categories", 1-1.) */
+    :host([compact-when-narrow]:not([compacted])) ::slotted(bim-button) {
+      flex: 1 1 auto;
+    }
+
     /* Measured as wide as its labels need (compactWhenNarrow): each button its own width, for one read, never drawn so. */
     :host([measuring]) .group {
       width: max-content;
@@ -134,8 +140,14 @@ export class ButtonGroup extends LitElement {
   @property({ type: Boolean, reflect: true })
   compacted = false;
 
-  private _widthSeen = new ResizeObserver(() => this._fitTheLabels());
+  private _widthSeen = new ResizeObserver(() => {
+    this._fitTheLabels();
+    // (The active one may be moved by its neighbours and keep its own width, which nobody would tell of.)
+    this._updateIndicator();
+  });
   private _labelsNeed: number | null = null;
+  /** The labels that width was read of, and whether their font was there. */
+  private _labelsRead = "";
 
   private _indicatorRef = createRef<HTMLDivElement>();
   // (Slid by the one indicator every row shares, `SlidingIndicator`: hidden with none active, and with the active button's corners.)
@@ -173,10 +185,14 @@ export class ButtonGroup extends LitElement {
    */
   private _labelsWidth() {
     if (this.compacted) return null;
+    // (Measured again only for other labels or another font: each measure lays the whole page out, and a divider dragged asked for one a frame, 1-1.)
+    const labels = [document.fonts?.status, ...Array.from(this.children, (el) => el.getAttribute("label"))].join("|");
+    if (labels === this._labelsRead && this._labelsNeed !== null) return this._labelsNeed;
     this.setAttribute("measuring", "");
     let total = 0;
     for (const el of this.children) if (el.tagName === "BIM-BUTTON") total += el.getBoundingClientRect().width;
     this.removeAttribute("measuring");
+    this._labelsRead = labels;
     return total > 0 ? total : null;
   }
 
