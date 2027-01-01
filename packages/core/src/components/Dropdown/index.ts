@@ -171,6 +171,16 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         box-sizing: border-box;
       }
 
+      /* The longest option of a long list, for its width alone: as wide from the start as it will be with all of it drawn. */
+      .widest {
+        flex: none;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        white-space: nowrap;
+        padding: 0 3.5rem 0 1.5rem;
+      }
+
       .option:hover {
         background-color: var(--bim-ui_bg-contrast-20);
       }
@@ -664,9 +674,11 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     const chosen = those.findIndex((one) => this._value.has(one));
     const drawn = Math.max(this._drawn, chosen + 1);
     const rest = those.length - drawn;
+    const widest = those.length > DRAWN_AT_ONCE ? those.reduce((long, one) => ((one.label?.length ?? 0) > long.length ? one.label! : long), "") : "";
     return html`
       ${repeat(those.slice(0, drawn), (o) => o, (o, i) => this._renderOption(o, i, those))}
       ${rest > 0 ? html`<div aria-hidden="true" style="flex: none; height: ${rest * ROW_HEIGHT}px"></div>` : nothing}
+      ${widest ? html`<bim-label class="widest" aria-hidden="true">${widest}</bim-label>` : nothing}
       ${those.length === 0 ? html`<bim-label class="no-options">No options found...</bim-label>` : nothing}
     `;
   }
