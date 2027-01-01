@@ -22,6 +22,8 @@ const DRAWINGS: Record<string, Drawing> = {
   },
   // A handrail on two posts, a bottom rail and two balusters.
   railing: { paths: ["M3 6 L21 6", "M3 17 L21 17", "M5 6 L5 21", "M19 6 L19 21", "M9.67 6 L9.67 17", "M14.33 6 L14.33 17"] },
+  // A corner in section, with the board that runs along it.
+  trim: { paths: ["M4 3 L4 21 L21 21", "M4 9 L8 9 L8 14 L12 17 L12 21"] },
   // The slope, as a wedge.
   ramp: { paths: ["M3 19 L21 19 L21 8 Z"] },
   // A pitched roof with its thickness.

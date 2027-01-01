@@ -178,6 +178,7 @@ export const ICONS = {
   "element.stair": "tabler:stairs",
   "element.ramp": "drawn:ramp",
   "element.railing": "drawn:railing",
+  "element.trim": "drawn:trim",
   "element.space": "tabler:border-all",
   "element.ground": "drawn:ground",
   "element.column": "drawn:column",
