@@ -11,7 +11,16 @@ export class ToolbarSection extends LitElement implements HasName {
     :host {
       --bim-label--c: var(--bim-ui_bg-contrast-80);
       display: block;
-      flex: 1;
+      flex: var(--bim-toolbar-section--flex, 1);
+    }
+
+    /* At the end of a row of a toolbar that wraps, a divider sets nothing apart (the toolbar says where rows begin and end). */
+    :host([row-start]) {
+      border-left-color: transparent !important;
+    }
+
+    :host([row-end]) {
+      border-right-color: transparent !important;
     }
 
     :host(:focus-visible) {
@@ -51,6 +60,8 @@ export class ToolbarSection extends LitElement implements HasName {
 
     .children {
       display: flex;
+      flex-wrap: var(--bim-toolbar--wrap, nowrap);
+      justify-content: var(--bim-toolbar-section--justify, normal);
       gap: var(--bim-toolbar-section--gap, 6px);
       height: 100%;
       padding: var(--bim-toolbar-section--p, 4px);
