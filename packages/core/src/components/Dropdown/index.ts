@@ -131,6 +131,8 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         background-color: var(--bim-ui_bg-contrast-10);
         box-shadow: 1px 2px 8px 2px rgba(0, 0, 0, 0.15);
         overflow: auto;
+        /* (Its padding within its height: counted over it, a list opened near the foot of the window ran past it by as much.) */
+        box-sizing: border-box;
         max-height: 20rem;
         min-width: 3rem;
         display: none;
@@ -488,7 +490,9 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     if (x + m.width > vw - padding) x = t.right - m.width;
     x = Math.max(padding, Math.min(x, vw - m.width - padding));
 
-    const fewest = 160;
+    // (As tall as its entries need, up to this: four of a long list were all that was seen of one at the foot of a panel.)
+    // (By how many they are, not by what is drawn yet: a long list is put in as it opens.)
+    const fewest = Math.min(240, (this.searchBox ? 64 : 16) + this.children.length * 30);
     if (vh - padding - y < fewest) y = Math.max(padding, vh - padding - fewest);
     dialog.style.maxHeight = `${Math.min(320, vh - padding - y)}px`;
 
