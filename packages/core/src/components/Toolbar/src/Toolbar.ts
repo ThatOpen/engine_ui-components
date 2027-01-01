@@ -17,7 +17,7 @@ export class Toolbar extends LitElement {
       contain: layout style;
       background-color: var(--bim-toolbar--bgc, var(--bim-ui_bg-contrast-10));
       border: var(--bim-toolbar--border, 1px solid var(--bim-ui_bg-contrast-20));
-      border-radius: var(--bim-toolbar--bdrs, var(--bim-ui_size-2xs));
+      border-radius: var(--bim-toolbar--bdrs, var(--bim-ui_frame--bdrs, var(--bim-ui_size-2xs)));
     }
 
     :host([hidden]) {

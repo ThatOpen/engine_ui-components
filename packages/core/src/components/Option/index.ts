@@ -41,6 +41,27 @@ export class Option extends HTMLElement {
     else this.removeAttribute("checked");
   }
 
+  /**
+   * The heading this option stands under in its dropdown, opt-in: consecutive options of one group are drawn under a row that says it,
+   * joined to it as the rows of a tree are. The heading is not an option: it is neither chosen nor counted.
+   */
+  get group(): string | undefined {
+    return this.getAttribute("group") ?? undefined;
+  }
+  set group(v: string | undefined) {
+    if (v != null) this.setAttribute("group", v);
+    else this.removeAttribute("group");
+  }
+
+  /** The icon of its group's heading. */
+  get groupIcon(): string | undefined {
+    return this.getAttribute("group-icon") ?? undefined;
+  }
+  set groupIcon(v: string | undefined) {
+    if (v != null) this.setAttribute("group-icon", v);
+    else this.removeAttribute("group-icon");
+  }
+
   get noMark(): boolean {
     return this.hasAttribute("no-mark");
   }

@@ -8,6 +8,11 @@ import { Option } from "../Option";
 import { HasName, HasValue } from "../../core/types";
 import { TextInput } from "../TextInput";
 
+/** How many options are drawn at a time, several times what a list shows. */
+const DRAWN_AT_ONCE = 60;
+/** The height of an option of one line, in pixels (`.option`, 1.75rem): what the room of those not drawn yet is reckoned with. */
+const ROW_HEIGHT = 28;
+
 /**
  * A custom dropdown web component for BIM applications.
  */
@@ -131,6 +136,8 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         background-color: var(--bim-ui_bg-contrast-10);
         box-shadow: 1px 2px 8px 2px rgba(0, 0, 0, 0.15);
         overflow: auto;
+        /* (Its padding within its height: counted over it, a list opened near the foot of the window ran past it by as much.) */
+        box-sizing: border-box;
         max-height: 20rem;
         min-width: 3rem;
         display: none;
@@ -164,6 +171,16 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         box-sizing: border-box;
       }
 
+      /* The longest option of a long list, for its width alone: as wide from the start as it will be with all of it drawn. */
+      .widest {
+        flex: none;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        white-space: nowrap;
+        padding: 0 3.5rem 0 1.5rem;
+      }
+
       .option:hover {
         background-color: var(--bim-ui_bg-contrast-20);
       }
@@ -186,6 +203,44 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
       .option.checked svg {
         flex-shrink: 0;
         fill: color-mix(in lab, var(--bim-ui_main-base), white 30%);
+      }
+
+      /* An option's group: a heading, and its options hung from it as the rows of a tree. */
+      .group {
+        display: flex;
+        align-items: center;
+        padding: 0 0.5rem;
+        min-height: 1.75rem;
+        user-select: none;
+        --bim-label--c: var(--bim-ui_bg-contrast-60);
+      }
+
+      .group bim-label {
+        white-space: normal;
+        min-width: 0;
+      }
+
+      .option.grouped {
+        position: relative;
+        padding-left: 1.75rem;
+      }
+
+      .option.grouped::before {
+        content: "";
+        position: absolute;
+        left: 0.9rem;
+        top: 0;
+        bottom: 0;
+        width: 0.6rem;
+        border-left: 1px solid var(--bim-ui_bg-contrast-40);
+        background: linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 50% / 100% 1px no-repeat;
+      }
+
+      .option.grouped.last::before {
+        border-left: none;
+        background:
+          linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 50% / 100% 1px no-repeat,
+          linear-gradient(var(--bim-ui_bg-contrast-40), var(--bim-ui_bg-contrast-40)) 0 0 / 1px 50% no-repeat;
       }
 
       .no-options {
@@ -272,6 +327,7 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     if (value === old) return;
     this._visible = value;
     if (value) {
+      this._drawn = DRAWN_AT_ONCE;
       const dialog = this._dialog.value;
       if (!dialog) { this._visible = false; return; }
       dialog.showModal();
@@ -292,6 +348,11 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
   @state() private _options: Option[] = [];
   @state() private _value: Set<Option> = new Set();
   @state() private _searchValue = "";
+  /**
+   * How many of the options found are drawn: a screenful and some more, and more as the list is scrolled or walked with the keys. Three thousand
+   * rows drawn to show ten took over half a second to open.
+   */
+  @state() private _drawn = DRAWN_AT_ONCE;
 
   private _dirty = false;
   private _currentValidation?: { valid: boolean; message?: string };
@@ -317,11 +378,10 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     return this._currentValidation?.message;
   }
 
-  private get _hasVisibleOptions() {
-    if (!this._searchValue) return this._options.length > 0;
-    return this._options.some((o) =>
-      (o.label ?? String(o.value) ?? "").toLowerCase().includes(this._searchValue),
-    );
+  /** Whether an option answers the search: by its own name, or by the group it stands under. */
+  private _found(option: Option): boolean {
+    if (!this._searchValue) return true;
+    return [option.label ?? String(option.value) ?? "", option.group ?? ""].some((one) => one.toLowerCase().includes(this._searchValue));
   }
 
   /**
@@ -446,7 +506,9 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     if (x + m.width > vw - padding) x = t.right - m.width;
     x = Math.max(padding, Math.min(x, vw - m.width - padding));
 
-    const fewest = 160;
+    // (As tall as its entries need, up to this: four of a long list were all that was seen of one at the foot of a panel.)
+    // (By how many they are, not by what is drawn yet: a long list is put in as it opens.)
+    const fewest = Math.min(240, (this.searchBox ? 64 : 16) + this.children.length * 30);
     if (vh - padding - y < fewest) y = Math.max(padding, vh - padding - fewest);
     dialog.style.maxHeight = `${Math.min(320, vh - padding - y)}px`;
 
@@ -464,14 +526,24 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
     }
   }
 
-  private _focusOption(index: number) {
-    const options = [
-      ...(this._dialog.value?.querySelectorAll<HTMLElement>(".option") ?? []),
-    ];
-    if (!options.length) return;
-    const i = index < 0 ? options.length + index : index;
-    options[Math.max(0, Math.min(i, options.length - 1))]?.focus();
+  /** Puts the focus on one of the options found, by its place among them; from the end when negative. */
+  private async _focusOption(index: number) {
+    const found = this._options.filter((one) => this._found(one)).length;
+    if (!found) return;
+    const i = Math.max(0, Math.min(index < 0 ? found + index : index, found - 1));
+    if (i >= this._drawn) {
+      this._drawn = i + DRAWN_AT_ONCE;
+      await this.updateComplete;
+    }
+    this._dialog.value?.querySelectorAll<HTMLElement>(".option")[i]?.focus();
   }
+
+  /** As the list is scrolled, what is about to be seen is drawn. */
+  private _onDialogScroll = (e: Event) => {
+    const list = e.currentTarget as HTMLElement;
+    const needed = Math.ceil((list.scrollTop + list.clientHeight) / ROW_HEIGHT) + DRAWN_AT_ONCE / 2;
+    if (needed > this._drawn && this._drawn < this._options.length) this._drawn = needed + DRAWN_AT_ONCE / 2;
+  };
 
   private _openWithFocus() {
     this.visible = true;
@@ -558,23 +630,22 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
   private _onSearch = (e: Event) => {
     this._searchText = (e.target as TextInput).value ?? "";
     this._searchValue = this._searchText.toLowerCase();
+    this._drawn = DRAWN_AT_ONCE;
   };
   /** The search as it was typed, given back to its box when the list opens again. */
   private _searchText = "";
 
-  private _renderOption(option: Option, index: number) {
+  /** One of those found (`those`), and its group's heading before the first of it. */
+  private _renderOption(option: Option, index: number, those: readonly Option[]) {
     const checked = this._value.has(option);
-    const hidden = this._searchValue
-      ? !(option.label ?? String(option.value) ?? "")
-          .toLowerCase()
-          .includes(this._searchValue)
-      : false;
-
-    if (hidden) return nothing;
+    const grouped = option.group !== undefined;
+    const first = grouped && those[index - 1]?.group !== option.group;
+    const last = grouped && those[index + 1]?.group !== option.group;
 
     return html`
+      ${first ? html`<div class="group" role="presentation"><bim-label .icon=${option.groupIcon}>${option.group}</bim-label></div>` : nothing}
       <div
-        class=${classMap({ option: true, checked })}
+        class=${classMap({ option: true, checked, grouped, last })}
         role="option"
         aria-selected=${checked}
         tabindex="-1"
@@ -593,6 +664,22 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
             </svg>`
           : nothing}
       </div>
+    `;
+  }
+
+  /** The options found, those drawn so far, and the room the rest will take, so the scroll says how long the list is. */
+  private _renderOptions() {
+    const those = this._options.filter((one) => this._found(one));
+    // (The one chosen is always drawn: opened with the keys, the focus goes to it.)
+    const chosen = those.findIndex((one) => this._value.has(one));
+    const drawn = Math.max(this._drawn, chosen + 1);
+    const rest = those.length - drawn;
+    const widest = those.length > DRAWN_AT_ONCE ? those.reduce((long, one) => ((one.label?.length ?? 0) > long.length ? one.label! : long), "") : "";
+    return html`
+      ${repeat(those.slice(0, drawn), (o) => o, (o, i) => this._renderOption(o, i, those))}
+      ${rest > 0 ? html`<div aria-hidden="true" style="flex: none; height: ${rest * ROW_HEIGHT}px"></div>` : nothing}
+      ${widest ? html`<bim-label class="widest" aria-hidden="true">${widest}</bim-label>` : nothing}
+      ${those.length === 0 ? html`<bim-label class="no-options">No options found...</bim-label>` : nothing}
     `;
   }
 
@@ -653,6 +740,7 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
         aria-multiselectable=${this.multiple}
         ${ref(this._dialog)}
         @click=${this._onDialogClick}
+        @scroll=${this._onDialogScroll}
         @cancel=${this._onCancel}
       >
         ${this.searchBox
@@ -663,10 +751,7 @@ export class Dropdown extends LitElement implements HasValue<unknown[]>, HasName
               debounce="200"
             ></bim-text-input>`
           : nothing}
-        ${repeat(this._options, (o) => o, (o, i) => this._renderOption(o, i))}
-        ${!this._hasVisibleOptions
-          ? html`<bim-label class="no-options">No options found...</bim-label>`
-          : nothing}
+        ${this._renderOptions()}
       </dialog>
     `;
   }
